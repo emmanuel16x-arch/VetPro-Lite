@@ -1,0 +1,6 @@
+{
+  "name": "VetPro Lite",
+  "description": "Sistema móvil offline para diagnóstico reproductivo bovino y bufalino en corral con generación de informes PDF.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

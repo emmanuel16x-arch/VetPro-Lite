@@ -1,0 +1,373 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Calendar, Check, MapPin, ShieldCheck, User } from 'lucide-react';
+import { DOCTOR_INFO } from '../constants/doctorAssets';
+import type { SessionInfo, Species } from '../types/vet';
+import {
+  GESTATION_DAYS,
+  formatDateDisplay,
+  formatDateMaskDMY,
+  parseDMYToISO,
+} from '../utils/vetLogic';
+import { PWAInstallButton } from './PWAInstallButton';
+
+interface SessionSetupScreenProps {
+  session: SessionInfo;
+  onStartSession: (updatedSession: SessionInfo) => void;
+}
+
+export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
+  session,
+  onStartSession,
+}) => {
+  const [species, setSpecies] = useState<Species>(session.species);
+  const [farmName, setFarmName] = useState(session.farmName);
+  const [ownerName, setOwnerName] = useState(session.ownerName);
+  const [lotName, setLotName] = useState(session.lotName);
+  const [date, setDate] = useState(session.date);
+  const [dateText, setDateText] = useState(() => formatDateDisplay(session.date));
+  const [farmError, setFarmError] = useState('');
+  const [dateError, setDateError] = useState('');
+  const nativePickerRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setDate(session.date);
+    setDateText(formatDateDisplay(session.date));
+  }, [session.date]);
+
+  const handleDateTextChange = (rawVal: string) => {
+    const masked = formatDateMaskDMY(rawVal);
+    setDateText(masked);
+    if (dateError) setDateError('');
+
+    if (masked.length === 10) {
+      const parsedIso = parseDMYToISO(masked);
+      if (parsedIso) {
+        setDate(parsedIso);
+      }
+    }
+  };
+
+  const handleDateTextBlur = () => {
+    const parsedIso = parseDMYToISO(dateText);
+    if (!parsedIso) {
+      setDateError('Ingresa una fecha válida en formato DD/MM/AAAA.');
+    } else {
+      setDateError('');
+      setDate(parsedIso);
+      setDateText(formatDateDisplay(parsedIso));
+    }
+  };
+
+  const handleNativePickerChange = (isoVal: string) => {
+    if (!isoVal) return;
+    setDate(isoVal);
+    setDateText(formatDateDisplay(isoVal));
+    setDateError('');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanFarm = farmName.trim();
+    const parsedIso = parseDMYToISO(dateText);
+
+    if (!cleanFarm) {
+      setFarmError('Ingresa el nombre de la finca o hato para iniciar.');
+    } else {
+      setFarmError('');
+    }
+
+    if (!parsedIso) {
+      setDateError('Ingresa una fecha válida en formato DD/MM/AAAA.');
+    } else {
+      setDateError('');
+    }
+
+    if (!cleanFarm || !parsedIso) {
+      return;
+    }
+
+    onStartSession({
+      species,
+      farmName: cleanFarm,
+      ownerName: ownerName.trim(),
+      lotName: lotName.trim(),
+      date: parsedIso,
+      started: true,
+    });
+  };
+
+  return (
+    <div className="min-h-screen bg-[#F6F7F4] text-[#111815]">
+      {/* Compact Top Bar */}
+      <header className="border-b border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="/logo-cropped.png"
+              alt="Logo Dr. Emmanuel Rivera"
+              className="h-10 w-10 shrink-0 rounded-full object-cover"
+            />
+            <span className="font-display text-lg font-bold tracking-tight text-stone-900 whitespace-nowrap shrink-0">
+              VetPro Lite
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <PWAInstallButton />
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-10">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Identidad fija del Médico Veterinario */}
+          <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 lg:col-span-5">
+            <div className="flex items-center gap-4">
+              <img
+                src="/logo-cropped.png"
+                alt="Emblema MV. Emmanuel Rivera"
+                className="h-16 w-16 shrink-0 rounded-full border border-stone-200 object-cover"
+              />
+              <div className="min-w-0">
+                <h1 className="font-display text-xl font-bold tracking-tight text-stone-900">
+                  {DOCTOR_INFO.fullName}
+                </h1>
+                <p className="text-sm font-semibold text-[#146C43]">
+                  {DOCTOR_INFO.title}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 space-y-1.5 border-t border-stone-100 pt-4 text-xs text-stone-600">
+              <p className="font-medium text-stone-800">{DOCTOR_INFO.credentials}</p>
+              <p>Tel / WhatsApp: {DOCTOR_INFO.phone}</p>
+            </div>
+
+            <div className="mt-5 rounded-xl bg-stone-50 p-3.5 text-xs leading-relaxed text-stone-600">
+              <div className="flex items-center gap-2 font-semibold text-stone-800">
+                <ShieldCheck className="h-4 w-4 text-[#146C43]" aria-hidden="true" />
+                <span>Operación 100% Offline en Manga</span>
+              </div>
+              <p className="mt-1">
+                Captura a una sola mano compatible con bastón RFID Bluetooth, guardado
+                automático en el dispositivo y exportación directa de informe PDF.
+              </p>
+            </div>
+          </section>
+
+          {/* Formulario de Apertura de Jornada */}
+          <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 lg:col-span-7">
+            <div className="mb-5">
+              <h2 className="font-display text-2xl font-bold tracking-tight text-stone-900">
+                Apertura de Jornada
+              </h2>
+              <p className="mt-1 text-sm text-stone-600">
+                Configura los datos del lote antes de entrar al corral.
+              </p>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+              {/* 1. Especie (Selector táctil obligatorio) */}
+              <div>
+                <span className="mb-2 block text-sm font-semibold text-stone-800">
+                  1. Especie a Evaluar <span className="text-red-600">*</span>
+                </span>
+                <div className="grid grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setSpecies('bovino')}
+                    aria-pressed={species === 'bovino'}
+                    className={`relative flex min-h-[60px] flex-col items-start justify-center rounded-xl border-2 px-4 py-3 text-left transition ${
+                      species === 'bovino'
+                        ? 'border-[#146C43] bg-emerald-50/70 text-emerald-950'
+                        : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="font-display text-base font-bold">Bovino</span>
+                      {species === 'bovino' && (
+                        <Check className="h-4 w-4 text-[#146C43]" aria-hidden="true" />
+                      )}
+                    </div>
+                    <span className="font-mono-tabular text-xs font-medium text-stone-600">
+                      {GESTATION_DAYS.bovino} días
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSpecies('bufalino')}
+                    aria-pressed={species === 'bufalino'}
+                    className={`relative flex min-h-[60px] flex-col items-start justify-center rounded-xl border-2 px-4 py-3 text-left transition ${
+                      species === 'bufalino'
+                        ? 'border-[#146C43] bg-emerald-50/70 text-emerald-950'
+                        : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="font-display text-base font-bold">Bufalino</span>
+                      {species === 'bufalino' && (
+                        <Check className="h-4 w-4 text-[#146C43]" aria-hidden="true" />
+                      )}
+                    </div>
+                    <span className="font-mono-tabular text-xs font-medium text-stone-600">
+                      {GESTATION_DAYS.bufalino} días
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. Finca / Hato (obligatorio) */}
+              <div>
+                <label
+                  htmlFor="farm-name"
+                  className="mb-1.5 block text-sm font-semibold text-stone-800"
+                >
+                  2. Finca / Hato <span className="text-red-600">*</span>
+                </label>
+                <div className="relative">
+                  <MapPin
+                    className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="farm-name"
+                    type="text"
+                    required
+                    value={farmName}
+                    onChange={(e) => {
+                      setFarmName(e.target.value);
+                      if (farmError) setFarmError('');
+                    }}
+                    placeholder="Ej. Hato La Esperanza"
+                    className={`min-h-[48px] w-full rounded-xl border bg-white py-2.5 pr-4 pl-10 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 ${
+                      farmError
+                        ? 'border-red-500 focus:ring-red-200'
+                        : 'border-stone-300 focus:border-[#146C43] focus:ring-emerald-100'
+                    }`}
+                  />
+                </div>
+                {farmError && (
+                  <p role="alert" className="mt-1.5 text-xs font-semibold text-red-600">
+                    {farmError}
+                  </p>
+                )}
+              </div>
+
+              {/* 3 & 4. Propietario / Lote */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="owner-name"
+                    className="mb-1.5 block text-sm font-semibold text-stone-800"
+                  >
+                    3. Propietario / Encargado
+                  </label>
+                  <div className="relative">
+                    <User
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="owner-name"
+                      type="text"
+                      value={ownerName}
+                      onChange={(e) => setOwnerName(e.target.value)}
+                      placeholder="Opcional"
+                      className="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white py-2.5 pr-4 pl-10 text-base text-stone-900 placeholder:text-stone-400 focus:border-[#146C43] focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="lot-name"
+                    className="mb-1.5 block text-sm font-semibold text-stone-800"
+                  >
+                    4. Lote / Potrero
+                  </label>
+                  <input
+                    id="lot-name"
+                    type="text"
+                    value={lotName}
+                    onChange={(e) => setLotName(e.target.value)}
+                    placeholder="Ej. Lote Novillas"
+                    className="min-h-[48px] w-full rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-base text-stone-900 placeholder:text-stone-400 focus:border-[#146C43] focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                  />
+                </div>
+              </div>
+
+              {/* 5. Fecha (DD/MM/AAAA + botón de calendario) */}
+              <div>
+                <label
+                  htmlFor="session-date"
+                  className="mb-1.5 block text-sm font-semibold text-stone-800"
+                >
+                  5. Fecha de la Jornada (DD/MM/AAAA)
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="session-date"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={10}
+                    value={dateText}
+                    onChange={(e) => handleDateTextChange(e.target.value)}
+                    onBlur={handleDateTextBlur}
+                    placeholder="DD/MM/AAAA"
+                    aria-invalid={Boolean(dateError)}
+                    className={`font-mono-tabular min-h-[48px] w-full rounded-xl border bg-white py-2.5 pr-14 pl-4 text-base text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 ${
+                      dateError
+                        ? 'border-red-500 focus:ring-red-200'
+                        : 'border-stone-300 focus:border-[#146C43] focus:ring-emerald-100'
+                    }`}
+                  />
+                  <div className="absolute right-1.5 flex h-[44px] w-[44px] items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const picker = nativePickerRef.current;
+                        if (picker && typeof picker.showPicker === 'function') {
+                          picker.showPicker();
+                        } else {
+                          picker?.click();
+                        }
+                      }}
+                      aria-label="Abrir calendario"
+                      className="flex h-[40px] w-[40px] items-center justify-center rounded-lg text-stone-600 transition hover:bg-stone-100 hover:text-[#146C43]"
+                    >
+                      <Calendar className="h-5 w-5" aria-hidden="true" />
+                    </button>
+                    <input
+                      ref={nativePickerRef}
+                      type="date"
+                      tabIndex={-1}
+                      aria-label="Selector de fecha en calendario"
+                      value={date}
+                      onChange={(e) => handleNativePickerChange(e.target.value)}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    />
+                  </div>
+                </div>
+                {dateError && (
+                  <p role="alert" className="mt-1.5 text-xs font-semibold text-red-600">
+                    {dateError}
+                  </p>
+                )}
+              </div>
+
+              {/* 6. CTA Principal */}
+              <button
+                type="submit"
+                className="flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#146C43] px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-[#115937] active:scale-[0.99]"
+              >
+                <span>Iniciar Trabajo en Corral</span>
+                <ArrowRight className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </form>
+          </section>
+        </div>
+      </main>
+    </div>
+  );
+};
