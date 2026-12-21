@@ -2,9 +2,10 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
 import type { VetSessionState } from '../types/vet';
-import { renderPieChartToDataUrl } from './chartRenderer';
+import { renderBarChartToDataUrl, renderPieChartToDataUrl } from './chartRenderer';
 import { getProcessedLogos } from './logoProcessor';
 import {
+  LOW_CC_THRESHOLD,
   calculateSessionStatistics,
   formatAnimalIdPDF,
   formatDateDisplay,
@@ -166,7 +167,7 @@ export async function generateVeterinaryReportPdf(
   cursorY += 20;
   const cardGap = 4;
   const cardW = (contentWidth - cardGap * 2) / 3;
-  const cardH = 56;
+  const cardH = 60;
 
   // Tarjeta 1: Resumen General y Condición Corporal
   doc.setFillColor(255, 255, 255);
@@ -181,26 +182,38 @@ export async function generateVeterinaryReportPdf(
   doc.line(margin + 3.5, cursorY + 8.5, margin + cardW - 3.5, cursorY + 8.5);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(17);
-  doc.text(`${stats.total}`, margin + 3.5, cursorY + 16.5);
+  doc.setFontSize(16);
+  doc.text(`${stats.total}`, margin + 3.5, cursorY + 15.5);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.2);
   doc.setTextColor(75, 85, 80);
-  doc.text('Animales evaluados', margin + 15, cursorY + 16);
+  doc.text('Animales evaluados', margin + 15, cursorY + 15.2);
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
+  doc.setFontSize(8.8);
   doc.setTextColor(17, 24, 21);
-  doc.text(`CC Promedio Lote: ${stats.avgCCAll.toFixed(1)}`, margin + 3.5, cursorY + 26);
+  doc.text(`CC Prom. Lote: ${stats.avgCCAll.toFixed(1)}`, margin + 3.5, cursorY + 23.5);
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8);
   doc.setTextColor(20, 108, 67);
-  doc.text(`• CC Prom. Preñadas: ${stats.pregnantCount > 0 ? stats.avgCCPregnant.toFixed(1) : '—'}`, margin + 3.5, cursorY + 34);
+  doc.text(`• CC Preñadas: ${stats.pregnantCount > 0 ? stats.avgCCPregnant.toFixed(1) : '—'}`, margin + 3.5, cursorY + 30.2);
   doc.setTextColor(194, 65, 12);
-  doc.text(`• CC Prom. Vacías: ${stats.emptyCount > 0 ? stats.avgCCEmpty.toFixed(1) : '—'}`, margin + 3.5, cursorY + 41);
+  doc.text(`• CC Vacías: ${stats.emptyCount > 0 ? stats.avgCCEmpty.toFixed(1) : '—'}`, margin + 3.5, cursorY + 36.2);
+  doc.setTextColor(15, 118, 110);
+  doc.text(
+    `• Ciclicidad Vacías: ${stats.emptyCount > 0 ? stats.cyclingEmptyPct.toFixed(1) + '%' : '—'}`,
+    margin + 3.5,
+    cursorY + 42.2
+  );
+  doc.setTextColor(180, 83, 9);
+  doc.text(
+    `• Baja CC (<= ${LOW_CC_THRESHOLD.toFixed(1)}): ${stats.lowCCCount} (${stats.lowCCPct.toFixed(1)}%)`,
+    margin + 3.5,
+    cursorY + 48.2
+  );
   doc.setTextColor(75, 85, 80);
-  doc.text(`• Prom. Gestación: ${stats.pregnantCount > 0 ? stats.avgGestationMonths.toFixed(1) + ' m' : '—'}`, margin + 3.5, cursorY + 48);
+  doc.text(`• Prom. Gest.: ${stats.pregnantCount > 0 ? stats.avgGestationMonths.toFixed(1) + ' m' : '—'}`, margin + 3.5, cursorY + 54.2);
 
   // Tarjeta 2: Desglose de Preñadas por Mes
   const card2X = margin + cardW + cardGap;
@@ -257,8 +270,8 @@ export async function generateVeterinaryReportPdf(
     );
   });
 
-  // 5. Dos Gráficas de Torta (Pie Charts)
-  cursorY += cardH + 7;
+  // 5. Gráficas Reproductivas (2 Pie Charts + Distribución de Gestación por Mes)
+  cursorY += cardH + 6;
   const chart1Url = renderPieChartToDataUrl(
     'Distribución General (Preñadas vs. Vacías)',
     [
@@ -295,13 +308,23 @@ export async function generateVeterinaryReportPdf(
   );
 
   const chartW = (contentWidth - 4) / 2;
-  const chartH = chartW * (410 / 760); // Exact aspect ratio match
+  const chartH = chartW * (410 / 760);
 
   if (chart1Url) {
     doc.addImage(chart1Url, 'PNG', margin, cursorY, chartW, chartH);
   }
   if (chart2Url) {
     doc.addImage(chart2Url, 'PNG', margin + chartW + 4, cursorY, chartW, chartH);
+  }
+
+  const barChartUrl = renderBarChartToDataUrl(
+    'Distribución de Preñadas por Mes de Gestación',
+    stats.pregnantByMonth.map((m) => ({ label: m.label, value: m.count }))
+  );
+  const barY = cursorY + chartH + 4;
+  const barH = Math.min(52, contentWidth * (340 / 1200));
+  if (barChartUrl) {
+    doc.addImage(barChartUrl, 'PNG', margin, barY, contentWidth, barH);
   }
 
   // =========================================================================
@@ -443,6 +466,77 @@ export async function generateVeterinaryReportPdf(
     page2Y += 11;
   }
 
+  // 3. Listado Destacado: ANIMALES CON BAJA CONDICIÓN CORPORAL
+  if (page2Y > pageHeight - 40) {
+    doc.addPage();
+    drawPageWatermarkAndChrome(doc.getNumberOfPages());
+    page2Y = 18;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(180, 83, 9);
+  doc.text(
+    `3. ANIMALES CON BAJA CONDICIÓN CORPORAL (CC <= ${LOW_CC_THRESHOLD.toFixed(1)}) (${stats.lowCCCount})`,
+    margin,
+    page2Y
+  );
+  page2Y += 2.5;
+
+  if (stats.lowCCAnimals.length > 0) {
+    autoTable(doc, {
+      startY: page2Y,
+      margin: { left: margin, right: margin, top: 15, bottom: 16 },
+      head: [['N°', 'Identificación', 'Estado Reproductivo', 'CC', 'Observaciones']],
+      body: stats.lowCCAnimals.map((animal, index) => [
+        String(index + 1),
+        formatAnimalIdPDF(animal.idType, animal.idValue),
+        animal.status === 'prenada'
+          ? `Preñada (${animal.gestationMonths} m)`
+          : `Vacía (${animal.structure} · ${animal.ovary})`,
+        animal.cc.toFixed(1),
+        animal.note || '—',
+      ]),
+      styles: {
+        fontSize: 8.5,
+        cellPadding: 2.2,
+        textColor: [24, 30, 27],
+        lineColor: [238, 224, 200],
+        lineWidth: 0.2,
+      },
+      headStyles: {
+        fillColor: [180, 83, 9],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+      },
+      alternateRowStyles: {
+        fillColor: [255, 251, 235],
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 11 },
+        1: { fontStyle: 'bold', cellWidth: 34 },
+        2: { cellWidth: 46 },
+        3: { halign: 'center', cellWidth: 14, fontStyle: 'bold' },
+      },
+      willDrawPage: (data) => {
+        drawPageWatermarkAndChrome(data.pageNumber);
+      },
+    });
+    page2Y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 9;
+  } else {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(105, 112, 108);
+    doc.text(
+      `No se registraron animales con condición corporal <= ${LOW_CC_THRESHOLD.toFixed(1)} en esta jornada.`,
+      margin,
+      page2Y + 4
+    );
+    page2Y += 11;
+  }
+
+  let nextSectionNumber = 4;
+
   // 4. Sección de Tratamientos Aplicados (solo si se agregaron)
   if (treatments.length > 0) {
     if (page2Y > pageHeight - 40) {
@@ -454,7 +548,8 @@ export async function generateVeterinaryReportPdf(
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(17, 24, 21);
-    doc.text('3. TRATAMIENTOS APLICADOS', margin, page2Y);
+    doc.text(`${nextSectionNumber}. TRATAMIENTOS APLICADOS`, margin, page2Y);
+    nextSectionNumber += 1;
     page2Y += 2.5;
 
     autoTable(doc, {
@@ -499,11 +594,10 @@ export async function generateVeterinaryReportPdf(
       page2Y = 18;
     }
 
-    const sectionNum = treatments.length > 0 ? '4' : '3';
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(10);
     doc.setTextColor(17, 24, 21);
-    doc.text(`${sectionNum}. RECOMENDACIONES TÉCNICAS`, margin, page2Y);
+    doc.text(`${nextSectionNumber}. RECOMENDACIONES TÉCNICAS`, margin, page2Y);
     page2Y += 5.5;
 
     doc.setFont('helvetica', 'normal');

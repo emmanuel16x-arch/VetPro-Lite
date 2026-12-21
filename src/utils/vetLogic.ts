@@ -20,6 +20,7 @@ export const CORRAL_STRUCTURES: EmptyStructure[] = ['F5', 'F10', 'CL', 'Quiste']
 
 export const CC_INTEGERS = [2, 3, 4] as const;
 export const CC_DECIMALS = [0, 0.2, 0.4, 0.6, 0.8] as const;
+export const LOW_CC_THRESHOLD = 2.6;
 
 export function getGestationMonthsOptions(species: Species): readonly number[] {
   return species === 'bufalino' ? BUBALINE_MONTHS : BOVINE_MONTHS;
@@ -288,6 +289,18 @@ export function calculateSessionStatistics(
     };
   });
 
+  const cyclingEmptyCount = empty.filter(
+    (a) => a.structure === 'CL' || a.structure === 'F10'
+  ).length;
+  const cyclingEmptyPct = emptyCount > 0 ? (cyclingEmptyCount / emptyCount) * 100 : 0;
+  const anestrusEmptyCount = emptyCount - cyclingEmptyCount;
+
+  const lowCCAnimals = sortAnimalsAscendingForReport(
+    animals.filter((a) => a.cc <= LOW_CC_THRESHOLD)
+  );
+  const lowCCCount = lowCCAnimals.length;
+  const lowCCPct = total > 0 ? (lowCCCount / total) * 100 : 0;
+
   const executiveSummaryText =
     total > 0
       ? `Se evaluaron un total de ${total} ${total === 1 ? 'animal' : 'animales'}, obteniendo ${pregnantCount} ${pregnantCount === 1 ? 'preñada' : 'preñadas'} (${pregnantPct.toFixed(1)}%) con un promedio de gestación de ${avgGestationMonths.toFixed(1)} meses, y ${emptyCount} ${emptyCount === 1 ? 'vacía' : 'vacías'} (${emptyPct.toFixed(1)}%). La condición corporal promedio del lote fue de ${avgCCAll.toFixed(1)}.`
@@ -303,6 +316,12 @@ export function calculateSessionStatistics(
     avgCCAll,
     avgCCPregnant,
     avgCCEmpty,
+    cyclingEmptyCount,
+    cyclingEmptyPct,
+    anestrusEmptyCount,
+    lowCCCount,
+    lowCCPct,
+    lowCCAnimals,
     pregnantByMonth,
     emptyByStructure,
     executiveSummaryText,

@@ -77,6 +77,12 @@ export interface SessionStatistics {
   avgCCAll: number;
   avgCCPregnant: number;
   avgCCEmpty: number;
+  cyclingEmptyCount: number;
+  cyclingEmptyPct: number;
+  anestrusEmptyCount: number;
+  lowCCCount: number;
+  lowCCPct: number;
+  lowCCAnimals: AnimalRecord[];
   pregnantByMonth: Array<{ month: number; label: string; count: number }>;
   emptyByStructure: Array<{ structure: EmptyStructure; count: number; pctOfEmpty: number }>;
   executiveSummaryText: string;

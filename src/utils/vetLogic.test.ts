@@ -149,6 +149,12 @@ test('calculateSessionStatistics computes percentages, averages, and executive s
   assert.equal(Number(stats.avgCCEmpty.toFixed(1)), 2.5);
   assert.equal(stats.emptyByStructure.find((s) => s.structure === 'CL')?.count, 1);
   assert.equal(stats.emptyByStructure.find((s) => s.structure === 'Quiste')?.count, 1);
+  assert.equal(stats.cyclingEmptyCount, 1);
+  assert.equal(stats.cyclingEmptyPct, 50);
+  assert.equal(stats.anestrusEmptyCount, 1);
+  assert.equal(stats.lowCCCount, 1);
+  assert.equal(stats.lowCCPct, 25);
+  assert.equal(stats.lowCCAnimals[0].idValue, '1');
   assert.ok(stats.executiveSummaryText.includes('Se evaluaron un total de 4 animales'));
 });
 

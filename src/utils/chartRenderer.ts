@@ -145,3 +145,110 @@ export function renderPieChartToDataUrl(
 
   return canvas.toDataURL('image/png');
 }
+
+export interface BarChartItem {
+  label: string;
+  value: number;
+}
+
+/**
+ * Renderiza una gráfica de barras vertical en HTML5 Canvas 100% offline
+ * (ej. Distribución de Preñadas por Mes de Gestación).
+ */
+export function renderBarChartToDataUrl(
+  title: string,
+  items: BarChartItem[],
+  accentColor = '#146C43',
+  emptyMessage = 'Sin animales preñados registrados'
+): string {
+  const width = 1200;
+  const height = 340;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+
+  ctx.strokeStyle = '#E2E6E0';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(1, 1, width - 2, height - 2);
+
+  ctx.fillStyle = '#111815';
+  ctx.font = 'bold 24px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(title, 28, 20);
+
+  ctx.strokeStyle = '#ECEFE9';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(28, 56);
+  ctx.lineTo(width - 28, 56);
+  ctx.stroke();
+
+  const total = items.reduce((s, item) => s + item.value, 0);
+  if (total === 0 || items.length === 0) {
+    ctx.fillStyle = '#6B7280';
+    ctx.font = '500 20px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(emptyMessage, width / 2, 195);
+    return canvas.toDataURL('image/png');
+  }
+
+  const maxVal = Math.max(...items.map((i) => i.value), 1);
+  const padLeft = 44;
+  const padRight = 44;
+  const chartTop = 94;
+  const chartBottom = 278;
+  const chartHeight = chartBottom - chartTop;
+  const usableW = width - padLeft - padRight;
+  const slotW = usableW / items.length;
+  const barW = Math.min(54, slotW * 0.56);
+
+  // Línea base horizontal
+  ctx.strokeStyle = '#CBD5E1';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(padLeft, chartBottom);
+  ctx.lineTo(width - padRight, chartBottom);
+  ctx.stroke();
+
+  items.forEach((item, idx) => {
+    const centerX = padLeft + slotW * idx + slotW / 2;
+    const x = centerX - barW / 2;
+    const barH = item.value > 0 ? Math.max(8, (item.value / maxVal) * chartHeight) : 0;
+    const y = chartBottom - barH;
+
+    if (item.value > 0) {
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.roundRect(x, y, barW, barH, [6, 6, 0, 0]);
+      ctx.fill();
+
+      const pct = ((item.value / total) * 100).toFixed(0);
+      ctx.fillStyle = '#111815';
+      ctx.font = 'bold 18px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(`${item.value} (${pct}%)`, centerX, y - 6);
+    } else {
+      ctx.fillStyle = '#9CA3AF';
+      ctx.font = '500 16px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText('0', centerX, chartBottom - 6);
+    }
+
+    ctx.fillStyle = '#334155';
+    ctx.font = 'bold 19px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(item.label, centerX, chartBottom + 12);
+  });
+
+  return canvas.toDataURL('image/png');
+}

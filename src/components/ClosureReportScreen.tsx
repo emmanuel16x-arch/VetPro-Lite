@@ -1,6 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
+  Activity,
+  AlertTriangle,
   ArrowLeft,
+  BarChart3,
   CheckCircle2,
   Download,
   Edit3,
@@ -13,8 +16,17 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { TreatmentRecord, TreatmentTargetGroup, VetSessionState } from '../types/vet';
+import {
+  renderBarChartToDataUrl,
+  renderPieChartToDataUrl,
+} from '../utils/chartRenderer';
 import { generateVeterinaryReportPdf } from '../utils/pdfGenerator';
-import { calculateSessionStatistics, formatDateDisplay } from '../utils/vetLogic';
+import {
+  LOW_CC_THRESHOLD,
+  calculateSessionStatistics,
+  formatAnimalIdUI,
+  formatDateDisplay,
+} from '../utils/vetLogic';
 
 interface ClosureReportScreenProps {
   state: VetSessionState;
@@ -54,7 +66,51 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
   onRequestResetSession,
 }) => {
   const { session, animals, treatments, recommendations } = state;
-  const stats = calculateSessionStatistics(animals, session.species);
+  const stats = useMemo(
+    () => calculateSessionStatistics(animals, session.species),
+    [animals, session.species]
+  );
+
+  const chartPreviews = useMemo(() => {
+    if (typeof document === 'undefined') {
+      return { general: '', empty: '', gestation: '' };
+    }
+    const general = renderPieChartToDataUrl('Distribución General (Preñadas vs. Vacías)', [
+      { label: 'Preñadas', value: stats.pregnantCount, color: '#146C43' },
+      { label: 'Vacías', value: stats.emptyCount, color: '#D9531E' },
+    ]);
+    const empty = renderPieChartToDataUrl(
+      'Clasificación de Animales Vacíos',
+      [
+        {
+          label: 'CL (Cuerpo Lúteo)',
+          value: stats.emptyByStructure.find((s) => s.structure === 'CL')?.count ?? 0,
+          color: '#0F766E',
+        },
+        {
+          label: 'F10 (Folículo ≥10mm)',
+          value: stats.emptyByStructure.find((s) => s.structure === 'F10')?.count ?? 0,
+          color: '#2563EB',
+        },
+        {
+          label: 'F5 (Folículo ~5mm)',
+          value: stats.emptyByStructure.find((s) => s.structure === 'F5')?.count ?? 0,
+          color: '#D97706',
+        },
+        {
+          label: 'Quiste Ovárico',
+          value: stats.emptyByStructure.find((s) => s.structure === 'Quiste')?.count ?? 0,
+          color: '#DC2626',
+        },
+      ],
+      'Sin animales vacíos'
+    );
+    const gestation = renderBarChartToDataUrl(
+      'Distribución de Preñadas por Mes de Gestación',
+      stats.pregnantByMonth.map((m) => ({ label: m.label, value: m.count }))
+    );
+    return { general, empty, gestation };
+  }, [stats]);
 
   // Treatment builder state
   const [product, setProduct] = useState('');
@@ -213,6 +269,128 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           <p className="mt-3.5 rounded-xl bg-emerald-50/70 px-4 py-3 text-sm leading-relaxed text-emerald-950">
             {stats.executiveSummaryText}
           </p>
+        </section>
+
+        {/* Indicadores y Gráficas Reproductivas Detalladas */}
+        <section className="rounded-2xl border border-stone-200 bg-white p-5">
+          <div className="mb-4 flex items-center gap-2.5">
+            <BarChart3 className="h-5 w-5 text-[#146C43]" aria-hidden="true" />
+            <h2 className="font-display text-lg font-bold text-stone-900">
+              Indicadores y Gráficas Reproductivas
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+              <p className="text-xs font-semibold text-stone-600">Tasa de Preñez</p>
+              <p className="font-mono-tabular mt-1 text-2xl font-bold text-[#146C43]">
+                {stats.pregnantPct.toFixed(1)}%
+              </p>
+              <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
+                {stats.pregnantCount}/{stats.total} · Prom. {stats.avgGestationMonths.toFixed(1)}m
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-600">
+                <Activity className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+                <span>Ciclicidad en Vacías</span>
+              </div>
+              <p className="font-mono-tabular mt-1 text-2xl font-bold text-teal-800">
+                {stats.cyclingEmptyPct.toFixed(1)}%
+              </p>
+              <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
+                {stats.cyclingEmptyCount} cíclicas (CL/F10) · {stats.anestrusEmptyCount} F5/Quiste
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+              <p className="text-xs font-semibold text-stone-600">CC Promedio Lote</p>
+              <p className="font-mono-tabular mt-1 text-2xl font-bold text-stone-900">
+                {stats.avgCCAll.toFixed(1)}
+              </p>
+              <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
+                Preñ: {stats.pregnantCount > 0 ? stats.avgCCPregnant.toFixed(1) : '—'} · Vac:{' '}
+                {stats.emptyCount > 0 ? stats.avgCCEmpty.toFixed(1) : '—'}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
+                <span>Baja CC (≤ {LOW_CC_THRESHOLD.toFixed(1)})</span>
+              </div>
+              <p className="font-mono-tabular mt-1 text-2xl font-bold text-amber-800">
+                {stats.lowCCCount}
+              </p>
+              <p className="font-mono-tabular mt-0.5 text-xs text-amber-900">
+                {stats.lowCCPct.toFixed(1)}% del lote requiere atención
+              </p>
+            </div>
+          </div>
+
+          {/* Gráficas offline renderizadas */}
+          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {chartPreviews.general && (
+              <img
+                src={chartPreviews.general}
+                alt="Gráfica de distribución general preñadas vs vacías"
+                className="w-full rounded-xl border border-stone-200 bg-white"
+              />
+            )}
+            {chartPreviews.empty && (
+              <img
+                src={chartPreviews.empty}
+                alt="Gráfica de clasificación de animales vacíos"
+                className="w-full rounded-xl border border-stone-200 bg-white"
+              />
+            )}
+          </div>
+
+          {chartPreviews.gestation && (
+            <div className="mt-4">
+              <img
+                src={chartPreviews.gestation}
+                alt="Gráfica de preñadas por mes de gestación"
+                className="w-full rounded-xl border border-stone-200 bg-white"
+              />
+            </div>
+          )}
+
+          {/* Listado destacado de animales con Baja CC */}
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+            <h3 className="text-sm font-bold text-amber-950">
+              Listado Destacado: Animales con Baja Condición Corporal (CC ≤{' '}
+              {LOW_CC_THRESHOLD.toFixed(1)})
+            </h3>
+            {stats.lowCCAnimals.length === 0 ? (
+              <p className="mt-1 text-xs text-stone-600">
+                No se registraron animales con condición corporal ≤{' '}
+                {LOW_CC_THRESHOLD.toFixed(1)} en esta jornada.
+              </p>
+            ) : (
+              <ul className="mt-2.5 divide-y divide-amber-200/70">
+                {stats.lowCCAnimals.map((animal) => (
+                  <li
+                    key={animal.id}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
+                  >
+                    <span className="font-mono-tabular font-bold text-stone-900">
+                      {formatAnimalIdUI(animal.idType, animal.idValue)}
+                    </span>
+                    <span className="text-stone-700">
+                      {animal.status === 'prenada'
+                        ? `Preñada ${animal.gestationMonths}m`
+                        : `Vacía ${animal.structure} (${animal.ovary})`}
+                    </span>
+                    <span className="font-mono-tabular font-bold text-amber-900">
+                      CC {animal.cc.toFixed(1)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </section>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">

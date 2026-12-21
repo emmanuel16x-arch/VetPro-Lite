@@ -8,6 +8,7 @@ import {
   Radio,
   RotateCcw,
   Trash2,
+  Undo2,
   Volume2,
   VolumeX,
   X,
@@ -108,6 +109,7 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
 
   const pregnantCount = animals.filter((a) => a.status === 'prenada').length;
   const emptyCount = animals.filter((a) => a.status === 'vacia').length;
+  const latestSavedAnimal = animals.length > 0 ? animals[animals.length - 1] : null;
   const monthsOptions = getGestationMonthsOptions(session.species);
 
   const computedFpp =
@@ -502,6 +504,52 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
                 >
                   Cancelar
                 </button>
+              </div>
+            )}
+
+            {!editingId && latestSavedAnimal && (
+              <div
+                aria-label="Acciones rápidas del último registro"
+                className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-2.5 py-1.5 text-xs"
+              >
+                <span className="font-mono-tabular min-w-0 truncate font-semibold text-emerald-950">
+                  Último: {formatAnimalIdUI(latestSavedAnimal.idType, latestSavedAnimal.idValue)} ·{' '}
+                  {latestSavedAnimal.status === 'prenada'
+                    ? `${latestSavedAnimal.gestationMonths}m`
+                    : `${latestSavedAnimal.structure}`}{' '}
+                  · CC {latestSavedAnimal.cc.toFixed(1)}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleStartEdit(latestSavedAnimal)}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Corregir</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const target = latestSavedAnimal;
+                      onDeleteAnimal(target.id);
+                      setDraft({
+                        ...createEmptyDraft(),
+                        idType: target.idType,
+                        idValue: target.idValue,
+                        note: target.note,
+                      });
+                      setLastSavedLabel(
+                        `Deshecho: ${formatAnimalIdUI(target.idType, target.idValue)}`
+                      );
+                      setValidationMessage('');
+                    }}
+                    className="inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 py-1 text-xs font-bold text-stone-800 hover:bg-stone-100"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Deshacer</span>
+                  </button>
+                </div>
               </div>
             )}
 
