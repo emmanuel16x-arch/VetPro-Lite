@@ -14,6 +14,8 @@ export type TreatmentTargetGroup =
   | 'Animales preñados'
   | 'Baja condición corporal';
 
+export type ActivityModule = 'palpacion' | 'inventario' | 'pesaje' | 'crias';
+
 export interface SessionInfo {
   species: Species;
   farmName: string;
@@ -21,6 +23,7 @@ export interface SessionInfo {
   lotName: string;
   date: string; // YYYY-MM-DD
   started: boolean;
+  activeModule?: ActivityModule;
 }
 
 export interface AnimalRecord {

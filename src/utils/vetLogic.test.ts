@@ -152,10 +152,22 @@ test('calculateSessionStatistics computes percentages, averages, and executive s
   assert.equal(stats.cyclingEmptyCount, 1);
   assert.equal(stats.cyclingEmptyPct, 50);
   assert.equal(stats.anestrusEmptyCount, 1);
-  assert.equal(stats.lowCCCount, 1);
-  assert.equal(stats.lowCCPct, 25);
-  assert.equal(stats.lowCCAnimals[0].idValue, '1');
+  assert.equal(stats.lowCCCount, 2);
+  assert.equal(stats.lowCCPct, 50);
+  assert.equal(stats.lowCCAnimals[0].idValue, '5500');
+  assert.equal(stats.lowCCAnimals[1].idValue, '1');
   assert.ok(stats.executiveSummaryText.includes('Se evaluaron un total de 4 animales'));
+
+  // Frontera exacta CC <= 3.0 (3.0 entra, 3.2 no entra)
+  const boundaryStats = calculateSessionStatistics(
+    [
+      { id: 'b1', idType: 'manual', idValue: '10', status: 'vacia', structure: 'CL', ovary: 'OD', cc: 3.0, note: '', createdAt: 1 },
+      { id: 'b2', idType: 'manual', idValue: '11', status: 'prenada', gestationMonths: 4, cc: 3.2, note: '', createdAt: 2 },
+    ],
+    'bufalino'
+  );
+  assert.equal(boundaryStats.lowCCCount, 1);
+  assert.equal(boundaryStats.lowCCAnimals[0].idValue, '10');
 });
 
 test('DD/MM/AAAA masking, display formatting, and strict calendar validation work accurately', () => {

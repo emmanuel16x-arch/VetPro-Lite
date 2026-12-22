@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   Check,
   Edit3,
   FileCheck2,
@@ -56,6 +57,7 @@ interface CorralModeScreenProps {
   onDeleteAnimal: (id: string) => void;
   onGoToReport: () => void;
   onEditSessionSetup: () => void;
+  onOpenActivitySelector?: () => void;
   onRequestResetSession: () => void;
 }
 
@@ -80,6 +82,7 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
   onDeleteAnimal,
   onGoToReport,
   onEditSessionSetup,
+  onOpenActivitySelector,
   onRequestResetSession,
 }) => {
   const [draft, setDraft] = useState<CaptureDraft>(createEmptyDraft);
@@ -404,22 +407,37 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-xs">
         <div className="mx-auto max-w-6xl px-3 py-2 sm:px-6">
           <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={onEditSessionSetup}
-              className="min-w-0 text-left hover:opacity-80"
-              title="Editar datos de jornada"
-            >
-              <div className="flex items-center gap-1.5">
-                <span className="font-display truncate text-sm font-bold text-stone-900 sm:text-base">
-                  {session.farmName}
-                </span>
-                <span className="text-xs font-semibold text-stone-400">·</span>
-                <span className="text-xs font-semibold text-[#146C43] whitespace-nowrap">
-                  {session.species === 'bufalino' ? 'Bufalino' : 'Bovino'}
-                </span>
-              </div>
-            </button>
+            <div className="flex min-w-0 items-center gap-2">
+              {onOpenActivitySelector && (
+                <button
+                  type="button"
+                  onClick={onOpenActivitySelector}
+                  aria-label="Volver a Actividades"
+                  title="Volver a Actividades"
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 whitespace-nowrap"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Actividades</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={onEditSessionSetup}
+                className="min-w-0 text-left hover:opacity-80"
+                title="Editar datos de jornada"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="font-display truncate text-sm font-bold text-stone-900 sm:text-base">
+                    {session.farmName}
+                  </span>
+                  <span className="text-xs font-semibold text-stone-400">·</span>
+                  <span className="text-xs font-semibold text-[#146C43] whitespace-nowrap">
+                    {session.species === 'bufalino' ? 'Bufalino' : 'Bovino'}
+                  </span>
+                </div>
+              </button>
+            </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
               <button

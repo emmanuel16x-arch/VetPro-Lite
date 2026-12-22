@@ -20,7 +20,7 @@ export const CORRAL_STRUCTURES: EmptyStructure[] = ['F5', 'F10', 'CL', 'Quiste']
 
 export const CC_INTEGERS = [2, 3, 4] as const;
 export const CC_DECIMALS = [0, 0.2, 0.4, 0.6, 0.8] as const;
-export const LOW_CC_THRESHOLD = 2.6;
+export const LOW_CC_THRESHOLD = 3.0;
 
 export function getGestationMonthsOptions(species: Species): readonly number[] {
   return species === 'bufalino' ? BUBALINE_MONTHS : BOVINE_MONTHS;
