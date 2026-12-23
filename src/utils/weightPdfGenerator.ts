@@ -698,7 +698,7 @@ export async function generateWeightReportPdf(
   }
 
   // Firma al final y chrome uniforme en todas las páginas
-  drawPdfSignatureBlock(doc, {
+  await drawPdfSignatureBlock(doc, {
     cursorY,
     pageWidth,
     pageHeight,

@@ -602,7 +602,7 @@ export async function generateVeterinaryReportPdf(
   }
 
   // 7. Bloque de Cierre y Firma unificado
-  drawPdfSignatureBlock(doc, {
+  await drawPdfSignatureBlock(doc, {
     cursorY: page2Y,
     pageWidth,
     pageHeight,

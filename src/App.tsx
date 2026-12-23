@@ -49,6 +49,7 @@ import {
   loadMilkState,
   saveMilkState,
 } from './utils/milkStorage';
+import { preloadVetSignature } from './utils/pdfSignature';
 import {
   clearSessionState,
   loadSessionState,
@@ -118,6 +119,11 @@ export default function App() {
   const [resetWeightModalOpen, setResetWeightModalOpen] = useState(false);
   const [resetMilkModalOpen, setResetMilkModalOpen] = useState(false);
   const [resetCalfModalOpen, setResetCalfModalOpen] = useState(false);
+
+  // Precarga en memoria de firma oficial para generación PDF 100% offline
+  useEffect(() => {
+    void preloadVetSignature();
+  }, []);
 
   // Persistencia automática en localStorage tras cada acción (V1 Palpación)
   useEffect(() => {

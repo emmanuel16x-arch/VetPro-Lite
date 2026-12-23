@@ -1,6 +1,7 @@
 import type { jsPDF } from 'jspdf';
-import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
+import { DOCTOR_INFO } from '../constants/doctorAssets';
 import type { SessionInfo } from '../types/vet';
+import { drawVetSignature } from './pdfSignature';
 import { formatDateDisplay } from './vetLogic';
 
 export function sanitizePdfFilenamePart(text: string): string {
@@ -133,7 +134,7 @@ export function finalizePdfPagesChrome(
   }
 }
 
-export function drawPdfSignatureBlock(
+export async function drawPdfSignatureBlock(
   doc: jsPDF,
   opts: {
     cursorY: number;
@@ -141,39 +142,39 @@ export function drawPdfSignatureBlock(
     pageHeight: number;
     onAddPageWatermark: (pageNum: number) => void;
   }
-): void {
+): Promise<void> {
   const { pageWidth, pageHeight, onAddPageWatermark } = opts;
-  let cursorY = opts.cursorY;
+  const cursorY = opts.cursorY;
 
-  if (cursorY > pageHeight - 46) {
+  let lineY: number;
+  if (cursorY > pageHeight - 48) {
     doc.addPage();
     onAddPageWatermark(doc.getNumberOfPages());
-    cursorY = 26;
+    lineY = 36;
   } else {
-    cursorY = Math.max(cursorY + 8, pageHeight - 48);
+    lineY = Math.max(cursorY + 16, pageHeight - 38);
   }
 
   const sigCenterX = pageWidth / 2;
 
-  if (SIGNATURE_BASE64 && SIGNATURE_BASE64.trim().length > 0) {
-    doc.addImage(SIGNATURE_BASE64, 'PNG', sigCenterX - 24, cursorY - 16, 48, 15);
-  }
+  await drawVetSignature(doc, sigCenterX, lineY);
 
-  doc.setDrawColor(45, 58, 52);
-  doc.setLineWidth(0.4);
-  doc.line(sigCenterX - 36, cursorY, sigCenterX + 36, cursorY);
+  doc.setDrawColor(140, 148, 144);
+  doc.setLineWidth(0.35);
+  doc.line(sigCenterX - 36, lineY, sigCenterX + 36, lineY);
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(10);
   doc.setTextColor(17, 24, 21);
-  doc.text(DOCTOR_INFO.fullName, sigCenterX, cursorY + 5.2, { align: 'center' });
+  doc.text('MV. Emmanuel Rivera', sigCenterX, lineY + 4.8, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(65, 78, 72);
-  doc.text(DOCTOR_INFO.title, sigCenterX, cursorY + 9.5, { align: 'center' });
-  doc.text(DOCTOR_INFO.credentials, sigCenterX, cursorY + 13.8, { align: 'center' });
-  doc.text(`Tel / WhatsApp: ${DOCTOR_INFO.phone}`, sigCenterX, cursorY + 18.1, {
+  doc.text('Especialista en Bovinos y Bufalinos', sigCenterX, lineY + 9.0, {
+    align: 'center',
+  });
+  doc.text('Col. 2343 | MPPS 10119 | INSAI 111009', sigCenterX, lineY + 13.2, {
     align: 'center',
   });
 }
