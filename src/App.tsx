@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
 import { ActivitySelectorScreen } from './components/ActivitySelectorScreen';
-import { ClosureReportScreen } from './components/ClosureReportScreen';
+import {
+  type ClosureActiveModule,
+  ClosureReportScreen,
+} from './components/ClosureReportScreen';
 import { CorralModeScreen } from './components/CorralModeScreen';
 import { InventoryScreen } from './components/InventoryScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { ResetInventoryModal } from './components/ResetInventoryModal';
 import { ResetSessionModal } from './components/ResetSessionModal';
+import { ResetWeightModal } from './components/ResetWeightModal';
 import { SessionSetupScreen } from './components/SessionSetupScreen';
+import { WeightScreen } from './components/WeightScreen';
 import type {
   InventoryRecord,
   InventorySessionState,
@@ -14,10 +20,13 @@ import type {
 } from './types/inventory';
 import type {
   AnimalRecord,
+  ModuleClosureData,
   SessionInfo,
   TreatmentRecord,
   VetSessionState,
 } from './types/vet';
+import type { WeightRecord, WeightSessionState, WeightSex } from './types/weight';
+import { refreshInventoryLabelsForSpecies } from './utils/inventoryLogic';
 import {
   clearInventoryState,
   loadInventoryState,
@@ -28,8 +37,20 @@ import {
   loadSessionState,
   saveSessionState,
 } from './utils/storage';
+import { recalculateAnimalsForSession } from './utils/vetLogic';
+import {
+  clearWeightState,
+  loadWeightState,
+  saveWeightState,
+} from './utils/weightStorage';
 
-type ActiveScreen = 'setup' | 'selector' | 'corral' | 'report' | 'inventory';
+export type ActiveScreen =
+  | 'setup'
+  | 'selector'
+  | 'corral'
+  | 'inventory'
+  | 'weight'
+  | 'report';
 
 function generateId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -38,19 +59,38 @@ function generateId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
 }
 
+function emptyClosure(): ModuleClosureData {
+  return { treatments: [], recommendations: [], generalNotes: '' };
+}
+
 export default function App() {
   const [state, setState] = useState<VetSessionState>(() => loadSessionState());
   const [inventoryState, setInventoryState] = useState<InventorySessionState>(() =>
     loadInventoryState(state.session.species)
   );
+  const [weightState, setWeightState] = useState<WeightSessionState>(() =>
+    loadWeightState()
+  );
+
+  const [reportModule, setReportModule] = useState<ClosureActiveModule>(() => {
+    const initial = loadSessionState();
+    if (initial.session.activeModule === 'inventario') return 'inventario';
+    if (initial.session.activeModule === 'pesaje') return 'pesaje';
+    return 'palpacion';
+  });
+
   const [screen, setScreen] = useState<ActiveScreen>(() => {
     const initial = loadSessionState();
     if (!initial.session.started) return 'setup';
     if (initial.session.activeModule === 'palpacion') return 'corral';
     if (initial.session.activeModule === 'inventario') return 'inventory';
+    if (initial.session.activeModule === 'pesaje') return 'weight';
     return 'selector';
   });
+
   const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetInventoryModalOpen, setResetInventoryModalOpen] = useState(false);
+  const [resetWeightModalOpen, setResetWeightModalOpen] = useState(false);
 
   // Persistencia automática en localStorage tras cada acción (V1 Palpación)
   useEffect(() => {
@@ -62,16 +102,44 @@ export default function App() {
     saveInventoryState(inventoryState);
   }, [inventoryState]);
 
+  // Persistencia independiente en localStorage para V2 Pesaje Corporal
+  useEffect(() => {
+    saveWeightState(weightState);
+  }, [weightState]);
+
   // Reiniciar scroll al cambiar de pantalla para evitar cortes bajo el header fijo
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [screen]);
 
   const handleStartSession = (updatedSession: SessionInfo) => {
-    setState((prev) => ({
-      ...prev,
-      session: { ...updatedSession, started: true },
-    }));
+    setState((prev) => {
+      const needsFppRecalc =
+        prev.animals.length > 0 &&
+        (prev.session.species !== updatedSession.species ||
+          prev.session.date !== updatedSession.date);
+      return {
+        ...prev,
+        session: { ...updatedSession, started: true },
+        animals: needsFppRecalc
+          ? recalculateAnimalsForSession(
+              prev.animals,
+              updatedSession.date,
+              updatedSession.species
+            )
+          : prev.animals,
+      };
+    });
+    setInventoryState((prev) => {
+      if (prev.animals.length === 0) return prev;
+      return {
+        ...prev,
+        animals: refreshInventoryLabelsForSpecies(
+          prev.animals,
+          updatedSession.species
+        ),
+      };
+    });
     setScreen('selector');
   };
 
@@ -88,6 +156,7 @@ export default function App() {
       ...prev,
       session: { ...prev.session, activeModule: 'palpacion' },
     }));
+    setReportModule('palpacion');
     setScreen('corral');
   };
 
@@ -96,9 +165,22 @@ export default function App() {
       ...prev,
       session: { ...prev.session, activeModule: 'inventario' },
     }));
+    setReportModule('inventario');
     setScreen('inventory');
   };
 
+  const handleSelectWeight = () => {
+    setState((prev) => ({
+      ...prev,
+      session: { ...prev.session, activeModule: 'pesaje' },
+    }));
+    setReportModule('pesaje');
+    setScreen('weight');
+  };
+
+  // =========================================================================
+  // HANDLERS V1 PALPACIÓN (vetpro_lite_active_session_v1)
+  // =========================================================================
   const handleSaveAnimal = (
     payload: Omit<AnimalRecord, 'id' | 'createdAt'>,
     existingId?: string
@@ -151,47 +233,6 @@ export default function App() {
     }));
   };
 
-  const handleAddTreatment = (treatment: Omit<TreatmentRecord, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      treatments: [
-        ...prev.treatments,
-        {
-          ...treatment,
-          id: generateId(),
-        },
-      ],
-    }));
-  };
-
-  const handleUpdateTreatment = (id: string, updated: Omit<TreatmentRecord, 'id'>) => {
-    setState((prev) => ({
-      ...prev,
-      treatments: prev.treatments.map((t) => (t.id === id ? { ...t, ...updated } : t)),
-    }));
-  };
-
-  const handleDeleteTreatment = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      treatments: prev.treatments.filter((t) => t.id !== id),
-    }));
-  };
-
-  const handleAddRecommendation = (text: string) => {
-    setState((prev) => ({
-      ...prev,
-      recommendations: [...prev.recommendations, text],
-    }));
-  };
-
-  const handleDeleteRecommendation = (index: number) => {
-    setState((prev) => ({
-      ...prev,
-      recommendations: prev.recommendations.filter((_, idx) => idx !== index),
-    }));
-  };
-
   const handleConfirmResetSession = () => {
     const fresh = clearSessionState();
     setState(fresh);
@@ -199,7 +240,9 @@ export default function App() {
     setScreen('setup');
   };
 
-  // Handlers aislados de V2 Inventario (nunca alteran vetpro_lite_active_session_v1)
+  // =========================================================================
+  // HANDLERS V2 INVENTARIO (vetpro_lite_inventory_session_v2)
+  // =========================================================================
   const handleSaveInventoryAnimal = (
     payload: Omit<InventoryRecord, 'id' | 'createdAt'>,
     existingId?: string
@@ -264,12 +307,223 @@ export default function App() {
     setInventoryState(fresh);
   };
 
+  // =========================================================================
+  // HANDLERS V2 PESAJE CORPORAL (vetpro_lite_weight_session_v2)
+  // =========================================================================
+  const handleSaveWeightRecord = (
+    payload: Omit<WeightRecord, 'id' | 'timestamp'>,
+    existingId?: string
+  ) => {
+    setWeightState((prev) => {
+      if (existingId) {
+        return {
+          ...prev,
+          records: prev.records.map((r) =>
+            r.id === existingId ? { ...r, ...payload } : r
+          ),
+        };
+      }
+      const nextRecord: WeightRecord = {
+        ...payload,
+        id: generateId(),
+        timestamp: Date.now(),
+      };
+      return {
+        ...prev,
+        records: [...prev.records, nextRecord],
+      };
+    });
+  };
+
+  const handleDeleteWeightRecord = (id: string) => {
+    setWeightState((prev) => ({
+      ...prev,
+      records: prev.records.filter((r) => r.id !== id),
+    }));
+  };
+
+  const handleToggleWeightSound = () => {
+    setWeightState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        soundEnabled: !prev.settings.soundEnabled,
+      },
+    }));
+  };
+
+  const handleSetWeightFixedMode = (enabled: boolean, lockSex?: WeightSex) => {
+    setWeightState((prev) => ({
+      ...prev,
+      settings: {
+        ...prev.settings,
+        fixedMode: enabled,
+        lockedSex: lockSex ?? prev.settings.lockedSex,
+      },
+    }));
+  };
+
+  const handleResetWeight = () => {
+    const fresh = clearWeightState();
+    setWeightState(fresh);
+  };
+
+  // =========================================================================
+  // HANDLERS DE CIERRE COMPARTIDOS (PANTALLA 4) ENRUTADOS POR MÓDULO
+  // =========================================================================
+  const handleAddTreatment = (treatment: Omit<TreatmentRecord, 'id'>) => {
+    const nextItem: TreatmentRecord = { ...treatment, id: generateId() };
+    if (reportModule === 'inventario') {
+      setInventoryState((prev) => {
+        const cur = prev.closure ?? emptyClosure();
+        return { ...prev, closure: { ...cur, treatments: [...cur.treatments, nextItem] } };
+      });
+    } else if (reportModule === 'pesaje') {
+      setWeightState((prev) => ({
+        ...prev,
+        closure: { ...prev.closure, treatments: [...prev.closure.treatments, nextItem] },
+      }));
+    } else {
+      setState((prev) => ({ ...prev, treatments: [...prev.treatments, nextItem] }));
+    }
+  };
+
+  const handleUpdateTreatment = (id: string, updated: Omit<TreatmentRecord, 'id'>) => {
+    if (reportModule === 'inventario') {
+      setInventoryState((prev) => {
+        const cur = prev.closure ?? emptyClosure();
+        return {
+          ...prev,
+          closure: {
+            ...cur,
+            treatments: cur.treatments.map((t) => (t.id === id ? { ...t, ...updated } : t)),
+          },
+        };
+      });
+    } else if (reportModule === 'pesaje') {
+      setWeightState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          treatments: prev.closure.treatments.map((t) =>
+            t.id === id ? { ...t, ...updated } : t
+          ),
+        },
+      }));
+    } else {
+      setState((prev) => ({
+        ...prev,
+        treatments: prev.treatments.map((t) => (t.id === id ? { ...t, ...updated } : t)),
+      }));
+    }
+  };
+
+  const handleDeleteTreatment = (id: string) => {
+    if (reportModule === 'inventario') {
+      setInventoryState((prev) => {
+        const cur = prev.closure ?? emptyClosure();
+        return {
+          ...prev,
+          closure: { ...cur, treatments: cur.treatments.filter((t) => t.id !== id) },
+        };
+      });
+    } else if (reportModule === 'pesaje') {
+      setWeightState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          treatments: prev.closure.treatments.filter((t) => t.id !== id),
+        },
+      }));
+    } else {
+      setState((prev) => ({
+        ...prev,
+        treatments: prev.treatments.filter((t) => t.id !== id),
+      }));
+    }
+  };
+
+  const handleAddRecommendation = (text: string) => {
+    if (reportModule === 'inventario') {
+      setInventoryState((prev) => {
+        const cur = prev.closure ?? emptyClosure();
+        return {
+          ...prev,
+          closure: { ...cur, recommendations: [...cur.recommendations, text] },
+        };
+      });
+    } else if (reportModule === 'pesaje') {
+      setWeightState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          recommendations: [...prev.closure.recommendations, text],
+        },
+      }));
+    } else {
+      setState((prev) => ({
+        ...prev,
+        recommendations: [...prev.recommendations, text],
+      }));
+    }
+  };
+
+  const handleDeleteRecommendation = (index: number) => {
+    if (reportModule === 'inventario') {
+      setInventoryState((prev) => {
+        const cur = prev.closure ?? emptyClosure();
+        return {
+          ...prev,
+          closure: {
+            ...cur,
+            recommendations: cur.recommendations.filter((_, idx) => idx !== index),
+          },
+        };
+      });
+    } else if (reportModule === 'pesaje') {
+      setWeightState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          recommendations: prev.closure.recommendations.filter((_, idx) => idx !== index),
+        },
+      }));
+    } else {
+      setState((prev) => ({
+        ...prev,
+        recommendations: prev.recommendations.filter((_, idx) => idx !== index),
+      }));
+    }
+  };
+
+  const handleChangeGeneralNotes = (notes: string) => {
+    if (reportModule === 'inventario') {
+      setInventoryState((prev) => {
+        const cur = prev.closure ?? emptyClosure();
+        return { ...prev, closure: { ...cur, generalNotes: notes } };
+      });
+    } else if (reportModule === 'pesaje') {
+      setWeightState((prev) => ({
+        ...prev,
+        closure: { ...prev.closure, generalNotes: notes },
+      }));
+    } else {
+      setState((prev) => ({ ...prev, generalNotes: notes }));
+    }
+  };
+
   return (
     <>
       {screen === 'setup' && (
         <SessionSetupScreen
           session={state.session}
+          palpationCount={state.animals.length}
+          inventoryCount={inventoryState.animals.length}
+          weightCount={weightState.records.length}
           onStartSession={handleStartSession}
+          onRequestResetPalpation={() => setResetModalOpen(true)}
+          onRequestResetInventory={() => setResetInventoryModalOpen(true)}
+          onRequestResetWeight={() => setResetWeightModalOpen(true)}
         />
       )}
 
@@ -278,9 +532,11 @@ export default function App() {
           session={state.session}
           palpationCount={state.animals.length}
           inventoryCount={inventoryState.animals.length}
+          weightCount={weightState.records.length}
           onEditSessionSetup={() => setScreen('setup')}
           onSelectPalpation={handleSelectPalpation}
           onSelectInventory={handleSelectInventory}
+          onSelectWeight={handleSelectWeight}
         />
       )}
 
@@ -294,22 +550,12 @@ export default function App() {
           onToggleAutoAdvance={handleToggleAutoAdvance}
           onSaveAnimal={handleSaveAnimal}
           onDeleteAnimal={handleDeleteAnimal}
-          onGoToReport={() => setScreen('report')}
+          onGoToReport={() => {
+            setReportModule('palpacion');
+            setScreen('report');
+          }}
           onEditSessionSetup={() => setScreen('setup')}
           onOpenActivitySelector={handleOpenActivitySelector}
-          onRequestResetSession={() => setResetModalOpen(true)}
-        />
-      )}
-
-      {screen === 'report' && (
-        <ClosureReportScreen
-          state={state}
-          onBackToCorral={() => setScreen('corral')}
-          onAddTreatment={handleAddTreatment}
-          onUpdateTreatment={handleUpdateTreatment}
-          onDeleteTreatment={handleDeleteTreatment}
-          onAddRecommendation={handleAddRecommendation}
-          onDeleteRecommendation={handleDeleteRecommendation}
           onRequestResetSession={() => setResetModalOpen(true)}
         />
       )}
@@ -319,11 +565,57 @@ export default function App() {
           session={state.session}
           inventoryState={inventoryState}
           onOpenActivitySelector={handleOpenActivitySelector}
+          onGoToReport={() => {
+            setReportModule('inventario');
+            setScreen('report');
+          }}
           onToggleSound={handleToggleInventorySound}
           onSetBurstMode={handleSetInventoryBurstMode}
           onSaveAnimal={handleSaveInventoryAnimal}
           onDeleteAnimal={handleDeleteInventoryAnimal}
           onResetInventory={handleResetInventory}
+        />
+      )}
+
+      {screen === 'weight' && (
+        <WeightScreen
+          session={state.session}
+          weightState={weightState}
+          onOpenActivitySelector={handleOpenActivitySelector}
+          onGoToReport={() => {
+            setReportModule('pesaje');
+            setScreen('report');
+          }}
+          onToggleSound={handleToggleWeightSound}
+          onSetFixedMode={handleSetWeightFixedMode}
+          onSaveRecord={handleSaveWeightRecord}
+          onDeleteRecord={handleDeleteWeightRecord}
+          onResetWeight={handleResetWeight}
+        />
+      )}
+
+      {screen === 'report' && (
+        <ClosureReportScreen
+          activeModule={reportModule}
+          state={state}
+          inventoryState={inventoryState}
+          weightState={weightState}
+          onBackToCorral={() => {
+            if (reportModule === 'inventario') setScreen('inventory');
+            else if (reportModule === 'pesaje') setScreen('weight');
+            else setScreen('corral');
+          }}
+          onAddTreatment={handleAddTreatment}
+          onUpdateTreatment={handleUpdateTreatment}
+          onDeleteTreatment={handleDeleteTreatment}
+          onAddRecommendation={handleAddRecommendation}
+          onDeleteRecommendation={handleDeleteRecommendation}
+          onChangeGeneralNotes={handleChangeGeneralNotes}
+          onRequestResetModule={() => {
+            if (reportModule === 'inventario') setResetInventoryModalOpen(true);
+            else if (reportModule === 'pesaje') setResetWeightModalOpen(true);
+            else setResetModalOpen(true);
+          }}
         />
       )}
 
@@ -333,6 +625,32 @@ export default function App() {
         farmName={state.session.farmName}
         onClose={() => setResetModalOpen(false)}
         onConfirmReset={handleConfirmResetSession}
+      />
+
+      <ResetInventoryModal
+        isOpen={resetInventoryModalOpen}
+        animalCount={inventoryState.animals.length}
+        onClose={() => setResetInventoryModalOpen(false)}
+        onConfirmReset={() => {
+          handleResetInventory();
+          setResetInventoryModalOpen(false);
+          if (screen === 'report' && reportModule === 'inventario') {
+            setScreen('inventory');
+          }
+        }}
+      />
+
+      <ResetWeightModal
+        isOpen={resetWeightModalOpen}
+        recordCount={weightState.records.length}
+        onClose={() => setResetWeightModalOpen(false)}
+        onConfirmReset={() => {
+          handleResetWeight();
+          setResetWeightModalOpen(false);
+          if (screen === 'report' && reportModule === 'pesaje') {
+            setScreen('weight');
+          }
+        }}
       />
 
       <OfflineIndicator />

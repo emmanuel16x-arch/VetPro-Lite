@@ -5,7 +5,7 @@ import type {
   InventorySex,
   InventoryStageIndex,
 } from '../types/inventory';
-import type { Species } from '../types/vet';
+import type { ModuleClosureData, Species, TreatmentRecord } from '../types/vet';
 import {
   getStageLabel,
   inferSexAndStageFromLegacyCategory,
@@ -30,12 +30,22 @@ export function createInitialInventoryState(): InventorySessionState {
       lockedSex: null,
       lockedStageIndex: null,
     },
+    closure: {
+      treatments: [],
+      recommendations: [],
+      generalNotes: '',
+    },
   };
 }
 
 interface RawPersistedInventory {
   animals?: unknown[];
   settings?: Record<string, unknown>;
+  closure?: {
+    treatments?: unknown[];
+    recommendations?: unknown[];
+    generalNotes?: unknown;
+  };
 }
 
 export function loadInventoryState(species: Species = 'bovino'): InventorySessionState {
@@ -140,9 +150,23 @@ export function loadInventoryState(species: Species = 'bovino'): InventorySessio
       lockedStageIndex: hasValidLock ? lockedStageIndex : null,
     };
 
+    const rawClosure =
+      parsed.closure && typeof parsed.closure === 'object' ? parsed.closure : {};
+    const closure: ModuleClosureData = {
+      treatments: Array.isArray(rawClosure.treatments)
+        ? (rawClosure.treatments as TreatmentRecord[])
+        : [],
+      recommendations: Array.isArray(rawClosure.recommendations)
+        ? rawClosure.recommendations.filter((r): r is string => typeof r === 'string')
+        : [],
+      generalNotes:
+        typeof rawClosure.generalNotes === 'string' ? rawClosure.generalNotes : '',
+    };
+
     return {
       animals,
       settings,
+      closure,
     };
   } catch {
     return createInitialInventoryState();

@@ -12,7 +12,9 @@ export type TreatmentTargetGroup =
   | 'Todo el lote'
   | 'Animales vacíos'
   | 'Animales preñados'
-  | 'Baja condición corporal';
+  | 'Baja condición corporal'
+  | 'Hembras'
+  | 'Machos';
 
 export type ActivityModule = 'palpacion' | 'inventario' | 'pesaje' | 'crias';
 
@@ -47,11 +49,18 @@ export interface TreatmentRecord {
   targetGroup: TreatmentTargetGroup;
 }
 
+export interface ModuleClosureData {
+  treatments: TreatmentRecord[];
+  recommendations: string[];
+  generalNotes: string;
+}
+
 export interface VetSessionState {
   session: SessionInfo;
   animals: AnimalRecord[];
   treatments: TreatmentRecord[];
   recommendations: string[];
+  generalNotes?: string;
   settings: {
     soundEnabled: boolean;
     autoAdvance: boolean;

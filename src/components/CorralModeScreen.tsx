@@ -45,6 +45,7 @@ import {
   hasUnsavedClinicalProgress,
   isCaptureComplete,
 } from '../utils/vetLogic';
+import { ConfirmDeleteAnimalModal } from './ConfirmDeleteAnimalModal';
 
 interface CorralModeScreenProps {
   session: SessionInfo;
@@ -108,6 +109,9 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
   const [validationMessage, setValidationMessage] = useState('');
   const [flashKey, setFlashKey] = useState(0);
   const [lastSavedLabel, setLastSavedLabel] = useState('');
+  const [pendingDeleteAnimal, setPendingDeleteAnimal] = useState<AnimalRecord | null>(
+    null
+  );
   const autoSaveTriggeredRef = useRef(false);
 
   const pregnantCount = animals.filter((a) => a.status === 'prenada').length;
@@ -1057,7 +1061,7 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onDeleteAnimal(animal.id)}
+                        onClick={() => setPendingDeleteAnimal(animal)}
                         aria-label={`Eliminar ${formatAnimalIdUI(animal.idType, animal.idValue)}`}
                         className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-stone-400 hover:bg-red-50 hover:text-red-600"
                       >
@@ -1071,6 +1075,34 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
           </section>
         </div>
       </main>
+
+      <ConfirmDeleteAnimalModal
+        isOpen={pendingDeleteAnimal !== null}
+        moduleLabel="Jornada de Palpación Reproductiva"
+        animalIdLabel={
+          pendingDeleteAnimal
+            ? formatAnimalIdUI(pendingDeleteAnimal.idType, pendingDeleteAnimal.idValue)
+            : ''
+        }
+        animalSummary={
+          pendingDeleteAnimal
+            ? pendingDeleteAnimal.status === 'prenada'
+              ? `PREÑADA ${pendingDeleteAnimal.gestationMonths}m · CC ${pendingDeleteAnimal.cc.toFixed(1)}`
+              : `VACÍA ${pendingDeleteAnimal.structure} · ${pendingDeleteAnimal.ovary} · CC ${pendingDeleteAnimal.cc.toFixed(1)}`
+            : ''
+        }
+        onCancel={() => setPendingDeleteAnimal(null)}
+        onConfirm={() => {
+          if (pendingDeleteAnimal) {
+            onDeleteAnimal(pendingDeleteAnimal.id);
+            if (editingId === pendingDeleteAnimal.id) {
+              setEditingId(null);
+              setDraft(createEmptyDraft());
+            }
+          }
+          setPendingDeleteAnimal(null);
+        }}
+      />
     </div>
   );
 };

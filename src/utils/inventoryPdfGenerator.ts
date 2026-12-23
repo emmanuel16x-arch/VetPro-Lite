@@ -2,7 +2,7 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
 import type { InventoryRecord } from '../types/inventory';
-import type { SessionInfo } from '../types/vet';
+import type { ModuleClosureData, SessionInfo } from '../types/vet';
 import {
   calculateInventoryStatistics,
   getStageLabel,
@@ -29,7 +29,8 @@ function sanitizeFilenamePart(text: string): string {
 
 export async function generateInventoryReportPdf(
   session: SessionInfo,
-  animals: InventoryRecord[]
+  animals: InventoryRecord[],
+  closure?: ModuleClosureData
 ): Promise<GeneratedInventoryPdfResult> {
   const stats = calculateInventoryStatistics(animals, session.species);
   const sortedAnimals = sortInventoryForReport(animals);
@@ -336,6 +337,121 @@ export async function generateInventoryReportPdf(
       cursorY + 4
     );
     cursorY += 12;
+  }
+
+  // =========================================================================
+  // BLOQUE DE CIERRE: TRATAMIENTOS, RECOMENDACIONES Y OBSERVACIONES GENERALES
+  // =========================================================================
+  const treatments = closure?.treatments ?? [];
+  const recommendations = closure?.recommendations ?? [];
+  const generalNotes = (closure?.generalNotes ?? '').trim();
+
+  if (treatments.length > 0) {
+    if (cursorY > pageHeight - 40) {
+      doc.addPage();
+      drawWatermark(doc.getNumberOfPages());
+      cursorY = 18;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(17, 24, 21);
+    doc.text('TRATAMIENTOS APLICADOS', margin, cursorY);
+    cursorY += 2.5;
+
+    autoTable(doc, {
+      startY: cursorY,
+      margin: { left: margin, right: margin, top: 14, bottom: 20 },
+      head: [['N°', 'Fármaco / Producto', 'Dosis', 'Grupo / Lote Objetivo']],
+      body: treatments.map((t, idx) => [
+        String(idx + 1),
+        t.product,
+        `${t.doseCc} cc`,
+        t.targetGroup,
+      ]),
+      styles: {
+        fontSize: 8.5,
+        cellPadding: 2.2,
+        textColor: [24, 30, 27],
+        lineColor: [224, 229, 224],
+        lineWidth: 0.2,
+      },
+      headStyles: {
+        fillColor: [30, 41, 59],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 11 },
+        2: { halign: 'center', cellWidth: 24 },
+        3: { cellWidth: 55 },
+      },
+      willDrawPage: (data) => {
+        drawWatermark(data.pageNumber);
+      },
+    });
+    cursorY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 9;
+  }
+
+  if (recommendations.length > 0) {
+    if (cursorY > pageHeight - 36) {
+      doc.addPage();
+      drawWatermark(doc.getNumberOfPages());
+      cursorY = 18;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(17, 24, 21);
+    doc.text('RECOMENDACIONES TÉCNICAS', margin, cursorY);
+    cursorY += 5.5;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(32, 42, 37);
+
+    for (const rec of recommendations) {
+      const wrapped = doc.splitTextToSize(`•  ${rec}`, contentWidth - 4);
+      const blockHeight = wrapped.length * 4.5 + 1.5;
+      if (cursorY + blockHeight > pageHeight - 38) {
+        doc.addPage();
+        drawWatermark(doc.getNumberOfPages());
+        cursorY = 18;
+      }
+      doc.text(wrapped, margin + 2, cursorY);
+      cursorY += blockHeight;
+    }
+    cursorY += 6;
+  }
+
+  if (generalNotes) {
+    if (cursorY > pageHeight - 36) {
+      doc.addPage();
+      drawWatermark(doc.getNumberOfPages());
+      cursorY = 18;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(17, 24, 21);
+    doc.text('OBSERVACIONES GENERALES DEL LOTE', margin, cursorY);
+    cursorY += 5.5;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(32, 42, 37);
+
+    const wrappedNotes = doc.splitTextToSize(generalNotes, contentWidth - 4);
+    for (const line of wrappedNotes) {
+      if (cursorY + 5 > pageHeight - 38) {
+        doc.addPage();
+        drawWatermark(doc.getNumberOfPages());
+        cursorY = 18;
+      }
+      doc.text(line, margin + 2, cursorY);
+      cursorY += 4.6;
+    }
+    cursorY += 6;
   }
 
   // Firma al final

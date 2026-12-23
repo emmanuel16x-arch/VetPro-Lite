@@ -16,6 +16,7 @@ export function createInitialSessionState(): VetSessionState {
     animals: [],
     treatments: [],
     recommendations: [],
+    generalNotes: '',
     settings: {
       soundEnabled: true,
       autoAdvance: true,
@@ -39,6 +40,7 @@ export function loadSessionState(): VetSessionState {
       animals: Array.isArray(parsed.animals) ? parsed.animals : [],
       treatments: Array.isArray(parsed.treatments) ? parsed.treatments : [],
       recommendations: Array.isArray(parsed.recommendations) ? parsed.recommendations : [],
+      generalNotes: typeof parsed.generalNotes === 'string' ? parsed.generalNotes : '',
       settings: {
         ...fallback.settings,
         ...(parsed.settings ?? {}),

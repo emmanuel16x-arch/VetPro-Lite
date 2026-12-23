@@ -139,6 +139,27 @@ export function calculateFPP(
   return `${fy}-${fm}-${fd}`;
 }
 
+/**
+ * Recalcula la Fecha Probable de Parto (FPP) de todos los animales preñados
+ * cuando se modifica la especie o la fecha de la jornada en Apertura.
+ * Preserva intactos ID, diagnóstico, CC, notas y animales vacíos.
+ */
+export function recalculateAnimalsForSession(
+  animals: AnimalRecord[],
+  examDateISO: string,
+  species: Species
+): AnimalRecord[] {
+  return animals.map((animal) => {
+    if (animal.status !== 'prenada' || typeof animal.gestationMonths !== 'number') {
+      return animal;
+    }
+    return {
+      ...animal,
+      fpp: calculateFPP(examDateISO, species, animal.gestationMonths),
+    };
+  });
+}
+
 export function getNextSnNumber(animals: AnimalRecord[]): string {
   let maxSn = 0;
   for (const animal of animals) {

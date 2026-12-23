@@ -9,6 +9,7 @@ import {
   getStageLabel,
   getStageOptions,
   inferSexAndStageFromLegacyCategory,
+  refreshInventoryLabelsForSpecies,
   sortInventoryForReport,
 } from './inventoryLogic';
 import {
@@ -257,4 +258,31 @@ test('inventory storage migrates legacy records and stays completely isolated fr
   assert.equal(migrated.animals[1].categoryLabel, 'Bubilla');
   assert.equal(migrated.settings.lockedSex, 'macho');
   assert.equal(migrated.settings.lockedStageIndex, 2);
+});
+
+test('refreshInventoryLabelsForSpecies updates stored categoryLabel while preserving sex and stageIndex', () => {
+  const bovinos: InventoryRecord[] = [
+    { id: '1', idType: 'chip', idValue: '1001', sex: 'hembra', stageIndex: 3, categoryLabel: 'Vaca', note: 'OK', createdAt: 1 },
+    { id: '2', idType: 'chip', idValue: '1002', sex: 'hembra', stageIndex: 2, categoryLabel: 'Novilla', note: '', createdAt: 2 },
+    { id: '3', idType: 'manual', idValue: '5', sex: 'macho', stageIndex: 2, categoryLabel: 'Novillo', note: '', createdAt: 3 },
+    { id: '4', idType: 'sn', idValue: '1', sex: 'macho', stageIndex: 0, categoryLabel: 'Becerro', note: '', createdAt: 4 },
+  ];
+
+  const bufalinos = refreshInventoryLabelsForSpecies(bovinos, 'bufalino');
+  assert.deepEqual(
+    bufalinos.map((a) => `${a.sex}:${a.stageIndex}:${a.categoryLabel}`),
+    [
+      'hembra:3:Búfala',
+      'hembra:2:Bubilla',
+      'macho:2:Bubillo',
+      'macho:0:Bucerro',
+    ]
+  );
+  assert.equal(bufalinos[0].note, 'OK');
+
+  const backToBovinos = refreshInventoryLabelsForSpecies(bufalinos, 'bovino');
+  assert.deepEqual(
+    backToBovinos.map((a) => a.categoryLabel),
+    ['Vaca', 'Novilla', 'Novillo', 'Becerro']
+  );
 });

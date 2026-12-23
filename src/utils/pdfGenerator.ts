@@ -618,7 +618,39 @@ export async function generateVeterinaryReportPdf(
     page2Y += 6;
   }
 
-  // 6. Bloque de Cierre y Firma (con espacio reservado para SIGNATURE_BASE64)
+  // 6. Sección de Observaciones Generales del Lote (solo si se ingresó texto)
+  const cleanGeneralNotes = (state.generalNotes ?? '').trim();
+  if (cleanGeneralNotes) {
+    if (page2Y > pageHeight - 36) {
+      doc.addPage();
+      drawPageWatermarkAndChrome(doc.getNumberOfPages());
+      page2Y = 18;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(17, 24, 21);
+    doc.text(`${nextSectionNumber}. OBSERVACIONES GENERALES DEL LOTE`, margin, page2Y);
+    page2Y += 5.5;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(32, 42, 37);
+
+    const wrappedNotes = doc.splitTextToSize(cleanGeneralNotes, contentWidth - 4);
+    for (const line of wrappedNotes) {
+      if (page2Y + 5 > pageHeight - 38) {
+        doc.addPage();
+        drawPageWatermarkAndChrome(doc.getNumberOfPages());
+        page2Y = 18;
+      }
+      doc.text(line, margin + 2, page2Y);
+      page2Y += 4.6;
+    }
+    page2Y += 6;
+  }
+
+  // 7. Bloque de Cierre y Firma (con espacio reservado para SIGNATURE_BASE64)
   if (page2Y > pageHeight - 46) {
     doc.addPage();
     drawPageWatermarkAndChrome(doc.getNumberOfPages());

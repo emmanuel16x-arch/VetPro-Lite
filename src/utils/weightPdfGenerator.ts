@@ -1,0 +1,530 @@
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
+import type { ModuleClosureData, SessionInfo } from '../types/vet';
+import type { WeightExportSortOrder, WeightRecord } from '../types/weight';
+import { getProcessedLogos } from './logoProcessor';
+import { formatDateDisplay } from './vetLogic';
+import {
+  calculateWeightStatistics,
+  formatWeightRecordIdPDF,
+  sortWeightRecords,
+} from './weightLogic';
+
+export interface GeneratedWeightPdfResult {
+  blob: Blob;
+  filename: string;
+}
+
+function sanitizeFilenamePart(text: string): string {
+  return (
+    text
+      .trim()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_+|_+$/g, '') || 'Jornada'
+  );
+}
+
+export async function generateWeightReportPdf(
+  session: SessionInfo,
+  records: WeightRecord[],
+  closure?: ModuleClosureData,
+  sortOrder: WeightExportSortOrder = 'pass'
+): Promise<GeneratedWeightPdfResult> {
+  const stats = calculateWeightStatistics(records);
+  const sortedRecords = sortWeightRecords(records, sortOrder);
+  const { headerPng, watermarkPng } = await getProcessedLogos();
+
+  const doc = new jsPDF({
+    orientation: 'portrait',
+    unit: 'mm',
+    format: 'letter',
+    compress: true,
+  });
+
+  const pageWidth = doc.internal.pageSize.getWidth(); // 215.9mm
+  const pageHeight = doc.internal.pageSize.getHeight(); // 279.4mm
+  const margin = 14;
+  const contentWidth = pageWidth - margin * 2;
+  const watermarkedPages = new Set<number>();
+
+  const drawWatermark = (pageNum: number) => {
+    if (watermarkedPages.has(pageNum)) return;
+    watermarkedPages.add(pageNum);
+
+    const wmSize = 118;
+    const wmX = (pageWidth - wmSize) / 2;
+    const wmY = (pageHeight - wmSize) / 2;
+    doc.addImage(watermarkPng, 'PNG', wmX, wmY, wmSize, wmSize);
+  };
+
+  // =========================================================================
+  // ENCABEZADO Y DATOS DE LA JORNADA
+  // =========================================================================
+  drawWatermark(1);
+  doc.addImage(headerPng, 'PNG', margin, 12, 23, 23);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14.5);
+  doc.setTextColor(17, 24, 21);
+  doc.text(DOCTOR_INFO.fullName, margin + 27, 17.5);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(45, 58, 52);
+  doc.text(DOCTOR_INFO.title, margin + 27, 22.5);
+
+  doc.setFontSize(8.5);
+  doc.setTextColor(75, 85, 80);
+  doc.text(DOCTOR_INFO.credentials, margin + 27, 27.2);
+  doc.text(`Tel / WhatsApp: ${DOCTOR_INFO.phone}`, margin + 27, 31.6);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(20, 108, 67);
+  doc.text('INFORME DE PESAJE CORPORAL', pageWidth - margin, 22.5, {
+    align: 'right',
+  });
+
+  doc.setDrawColor(20, 108, 67);
+  doc.setLineWidth(0.5);
+  doc.line(margin, 38, pageWidth - margin, 38);
+
+  // Caja de datos del lote
+  let cursorY = 42;
+  doc.setFillColor(248, 250, 248);
+  doc.setDrawColor(218, 224, 218);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(margin, cursorY, contentWidth, 23, 2, 2, 'FD');
+
+  const speciesLabel = session.species === 'bufalino' ? 'Bufalino' : 'Bovino';
+  const col1X = margin + 4;
+  const col2X = margin + contentWidth * 0.52;
+
+  doc.setFontSize(8.5);
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(65, 78, 72);
+  doc.text('FINCA / HATO:', col1X, cursorY + 6);
+  doc.text('LOTE / POTRERO:', col1X, cursorY + 12.5);
+  doc.text('PROPIETARIO / ENC.:', col1X, cursorY + 19);
+
+  doc.text('ESPECIE:', col2X, cursorY + 6);
+  doc.text('FECHA:', col2X, cursorY + 12.5);
+  doc.text('ORDEN DE LISTADO:', col2X, cursorY + 19);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(17, 24, 21);
+  doc.text(session.farmName || '—', col1X + 38, cursorY + 6);
+  doc.text(session.lotName || 'General', col1X + 38, cursorY + 12.5);
+  doc.text(session.ownerName || 'No especificado', col1X + 38, cursorY + 19);
+
+  doc.text(speciesLabel, col2X + 35, cursorY + 6);
+  doc.text(formatDateDisplay(session.date), col2X + 35, cursorY + 12.5);
+  doc.text(
+    sortOrder === 'weight_desc' ? 'Mayor a menor peso' : 'Orden de pasada',
+    col2X + 35,
+    cursorY + 19
+  );
+
+  // =========================================================================
+  // BLOQUE DE KPIs (5 INDICADORES EN 2 FILAS COMPACTAS)
+  // =========================================================================
+  cursorY += 28;
+  const kpiGap = 3.5;
+  const topW = (contentWidth - kpiGap * 2) / 3;
+  const kpiH = 19;
+
+  const drawKpiCard = (
+    x: number,
+    y: number,
+    w: number,
+    title: string,
+    value: string,
+    highlight = false
+  ) => {
+    doc.setFillColor(highlight ? 240 : 255, highlight ? 247 : 255, highlight ? 243 : 255);
+    doc.setDrawColor(highlight ? 194 : 218, highlight ? 224 : 224, highlight ? 206 : 218);
+    doc.roundedRect(x, y, w, kpiH, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.8);
+    doc.setTextColor(highlight ? 20 : 65, highlight ? 108 : 78, highlight ? 67 : 72);
+    doc.text(title, x + 3.5, y + 6);
+
+    doc.setFontSize(13.5);
+    doc.setTextColor(17, 24, 21);
+    doc.text(value, x + 3.5, y + 14.5);
+  };
+
+  drawKpiCard(margin, cursorY, topW, 'CABEZAS PESADAS', `${stats.totalCabezas}`, true);
+  drawKpiCard(
+    margin + topW + kpiGap,
+    cursorY,
+    topW,
+    'PESO TOTAL',
+    `${stats.pesoTotalKg.toFixed(1)} kg`
+  );
+  drawKpiCard(
+    margin + (topW + kpiGap) * 2,
+    cursorY,
+    topW,
+    'PESO PROMEDIO',
+    `${stats.pesoPromedioKg.toFixed(1)} kg`,
+    true
+  );
+
+  cursorY += kpiH + 3.5;
+  const halfW = (contentWidth - kpiGap) / 2;
+  drawKpiCard(
+    margin,
+    cursorY,
+    halfW,
+    'PESO MÍNIMO',
+    stats.totalCabezas > 0 ? `${stats.pesoMinKg.toFixed(1)} kg` : '—'
+  );
+  drawKpiCard(
+    margin + halfW + kpiGap,
+    cursorY,
+    halfW,
+    'PESO MÁXIMO',
+    stats.totalCabezas > 0 ? `${stats.pesoMaxKg.toFixed(1)} kg` : '—'
+  );
+
+  cursorY += kpiH + 7;
+
+  // =========================================================================
+  // TABLA COMPARATIVA POR SEXO
+  // =========================================================================
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(20, 108, 67);
+  doc.text('COMPARATIVA POR SEXO', margin, cursorY);
+  cursorY += 2.5;
+
+  autoTable(doc, {
+    startY: cursorY,
+    margin: { left: margin, right: margin, top: 14, bottom: 20 },
+    head: [['Sexo', 'Cantidad', '%', 'Peso Total (kg)', 'Peso Promedio (kg)']],
+    body: [
+      ...stats.resumenPorSexo.map((row) => [
+        row.sex,
+        String(row.count),
+        `${row.pct.toFixed(1)}%`,
+        `${row.totalKg.toFixed(1)} kg`,
+        row.count > 0 ? `${row.avgKg.toFixed(1)} kg` : '—',
+      ]),
+      [
+        'TOTAL GENERAL',
+        String(stats.totalCabezas),
+        stats.totalCabezas > 0 ? '100.0%' : '0.0%',
+        `${stats.pesoTotalKg.toFixed(1)} kg`,
+        stats.totalCabezas > 0 ? `${stats.pesoPromedioKg.toFixed(1)} kg` : '—',
+      ],
+    ],
+    styles: {
+      fontSize: 8.5,
+      cellPadding: 2.1,
+      textColor: [24, 30, 27],
+      lineColor: [224, 229, 224],
+      lineWidth: 0.2,
+    },
+    headStyles: {
+      fillColor: [20, 108, 67],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    columnStyles: {
+      0: { fontStyle: 'bold' },
+      1: { halign: 'center', cellWidth: 26 },
+      2: { halign: 'right', cellWidth: 22 },
+      3: { halign: 'right', cellWidth: 38 },
+      4: { halign: 'right', cellWidth: 40 },
+    },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.row.index === stats.resumenPorSexo.length) {
+        data.cell.styles.fillColor = [240, 247, 243];
+        data.cell.styles.fontStyle = 'bold';
+      }
+    },
+    willDrawPage: (data) => {
+      drawWatermark(data.pageNumber);
+    },
+  });
+
+  cursorY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
+
+  // =========================================================================
+  // TABLA DE DISTRIBUCIÓN POR RANGOS DE PESO
+  // =========================================================================
+  if (cursorY > pageHeight - 48) {
+    doc.addPage();
+    drawWatermark(doc.getNumberOfPages());
+    cursorY = 18;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(20, 108, 67);
+  doc.text('DISTRIBUCIÓN POR RANGOS DE PESO', margin, cursorY);
+  cursorY += 2.5;
+
+  autoTable(doc, {
+    startY: cursorY,
+    margin: { left: margin, right: margin, top: 14, bottom: 20 },
+    head: [['Rango de Peso', 'Cantidad', '% del Lote']],
+    body: stats.distribucionPorRangos.map((bucket) => [
+      bucket.label,
+      String(bucket.count),
+      `${bucket.pct.toFixed(1)}%`,
+    ]),
+    styles: {
+      fontSize: 8.5,
+      cellPadding: 2.1,
+      textColor: [24, 30, 27],
+      lineColor: [224, 229, 224],
+      lineWidth: 0.2,
+    },
+    headStyles: {
+      fillColor: [30, 41, 59],
+      textColor: [255, 255, 255],
+      fontStyle: 'bold',
+    },
+    columnStyles: {
+      0: { fontStyle: 'bold' },
+      1: { halign: 'center', cellWidth: 34 },
+      2: { halign: 'right', cellWidth: 34 },
+    },
+    willDrawPage: (data) => {
+      drawWatermark(data.pageNumber);
+    },
+  });
+
+  cursorY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 8;
+
+  // =========================================================================
+  // TABLA DETALLADA DE ANIMALES PESADOS
+  // =========================================================================
+  if (cursorY > pageHeight - 40) {
+    doc.addPage();
+    drawWatermark(doc.getNumberOfPages());
+    cursorY = 18;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(20, 108, 67);
+  doc.text(`LISTADO DETALLADO DE ANIMALES (${sortedRecords.length})`, margin, cursorY);
+  cursorY += 2.5;
+
+  if (sortedRecords.length > 0) {
+    autoTable(doc, {
+      startY: cursorY,
+      margin: { left: margin, right: margin, top: 14, bottom: 20 },
+      head: [['N°', 'Chip / Arete', 'Sexo', 'Peso (kg)', 'Observación']],
+      body: sortedRecords.map((rec, idx) => [
+        String(idx + 1),
+        formatWeightRecordIdPDF(rec),
+        rec.sex,
+        `${rec.weightKg.toFixed(1)} kg`,
+        rec.notes?.trim() ? rec.notes.trim() : '—',
+      ]),
+      styles: {
+        fontSize: 8.5,
+        cellPadding: 2.2,
+        textColor: [24, 30, 27],
+        lineColor: [224, 229, 224],
+        lineWidth: 0.2,
+      },
+      headStyles: {
+        fillColor: [20, 108, 67],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+      },
+      alternateRowStyles: {
+        fillColor: [247, 250, 248],
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 12 },
+        1: { fontStyle: 'bold', cellWidth: 36 },
+        2: { halign: 'center', cellWidth: 24 },
+        3: { halign: 'right', cellWidth: 26, fontStyle: 'bold' },
+      },
+      willDrawPage: (data) => {
+        drawWatermark(data.pageNumber);
+      },
+    });
+    cursorY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 9;
+  } else {
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(8.5);
+    doc.setTextColor(105, 112, 108);
+    doc.text('No se registraron pesajes en esta jornada.', margin, cursorY + 4);
+    cursorY += 12;
+  }
+
+  // =========================================================================
+  // BLOQUE DE CIERRE: TRATAMIENTOS, RECOMENDACIONES Y OBSERVACIONES GENERALES
+  // =========================================================================
+  const treatments = closure?.treatments ?? [];
+  const recommendations = closure?.recommendations ?? [];
+  const generalNotes = (closure?.generalNotes ?? '').trim();
+
+  if (treatments.length > 0) {
+    if (cursorY > pageHeight - 40) {
+      doc.addPage();
+      drawWatermark(doc.getNumberOfPages());
+      cursorY = 18;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(17, 24, 21);
+    doc.text('TRATAMIENTOS APLICADOS', margin, cursorY);
+    cursorY += 2.5;
+
+    autoTable(doc, {
+      startY: cursorY,
+      margin: { left: margin, right: margin, top: 14, bottom: 20 },
+      head: [['N°', 'Fármaco / Producto', 'Dosis', 'Grupo / Lote Objetivo']],
+      body: treatments.map((t, idx) => [
+        String(idx + 1),
+        t.product,
+        `${t.doseCc} cc`,
+        t.targetGroup,
+      ]),
+      styles: {
+        fontSize: 8.5,
+        cellPadding: 2.2,
+        textColor: [24, 30, 27],
+        lineColor: [224, 229, 224],
+        lineWidth: 0.2,
+      },
+      headStyles: {
+        fillColor: [30, 41, 59],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+      },
+      columnStyles: {
+        0: { halign: 'center', cellWidth: 11 },
+        2: { halign: 'center', cellWidth: 24 },
+        3: { cellWidth: 55 },
+      },
+      willDrawPage: (data) => {
+        drawWatermark(data.pageNumber);
+      },
+    });
+    cursorY = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 9;
+  }
+
+  if (recommendations.length > 0) {
+    if (cursorY > pageHeight - 36) {
+      doc.addPage();
+      drawWatermark(doc.getNumberOfPages());
+      cursorY = 18;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(17, 24, 21);
+    doc.text('RECOMENDACIONES TÉCNICAS', margin, cursorY);
+    cursorY += 5.5;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(32, 42, 37);
+
+    for (const rec of recommendations) {
+      const wrapped = doc.splitTextToSize(`•  ${rec}`, contentWidth - 4);
+      const blockHeight = wrapped.length * 4.5 + 1.5;
+      if (cursorY + blockHeight > pageHeight - 38) {
+        doc.addPage();
+        drawWatermark(doc.getNumberOfPages());
+        cursorY = 18;
+      }
+      doc.text(wrapped, margin + 2, cursorY);
+      cursorY += blockHeight;
+    }
+    cursorY += 6;
+  }
+
+  if (generalNotes) {
+    if (cursorY > pageHeight - 36) {
+      doc.addPage();
+      drawWatermark(doc.getNumberOfPages());
+      cursorY = 18;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(17, 24, 21);
+    doc.text('OBSERVACIONES GENERALES DEL LOTE', margin, cursorY);
+    cursorY += 5.5;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(32, 42, 37);
+
+    const wrappedNotes = doc.splitTextToSize(generalNotes, contentWidth - 4);
+    for (const line of wrappedNotes) {
+      if (cursorY + 5 > pageHeight - 38) {
+        doc.addPage();
+        drawWatermark(doc.getNumberOfPages());
+        cursorY = 18;
+      }
+      doc.text(line, margin + 2, cursorY);
+      cursorY += 4.6;
+    }
+    cursorY += 6;
+  }
+
+  // Firma al final
+  if (cursorY > pageHeight - 44) {
+    doc.addPage();
+    drawWatermark(doc.getNumberOfPages());
+    cursorY = 24;
+  } else {
+    cursorY = Math.max(cursorY + 6, pageHeight - 48);
+  }
+
+  const sigCenterX = pageWidth / 2;
+  if (SIGNATURE_BASE64 && SIGNATURE_BASE64.trim().length > 0) {
+    doc.addImage(SIGNATURE_BASE64, 'PNG', sigCenterX - 24, cursorY - 16, 48, 15);
+  }
+
+  doc.setDrawColor(45, 58, 52);
+  doc.setLineWidth(0.4);
+  doc.line(sigCenterX - 36, cursorY, sigCenterX + 36, cursorY);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(17, 24, 21);
+  doc.text(DOCTOR_INFO.fullName, sigCenterX, cursorY + 5.2, { align: 'center' });
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(65, 78, 72);
+  doc.text(DOCTOR_INFO.title, sigCenterX, cursorY + 9.5, { align: 'center' });
+  doc.text(DOCTOR_INFO.credentials, sigCenterX, cursorY + 13.8, { align: 'center' });
+
+  // Pie de página en todas las páginas
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    drawWatermark(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(100, 108, 104);
+    doc.text('Generado con VetPro Lite — MV. Emmanuel Rivera', margin, pageHeight - 8);
+    doc.text(`Pág. ${p} de ${totalPages}`, pageWidth - margin, pageHeight - 8, {
+      align: 'right',
+    });
+  }
+
+  const dateForFilename = formatDateDisplay(session.date).replace(/\//g, '-');
+  const filename = `Pesaje_Corporal_${sanitizeFilenamePart(session.farmName)}_${dateForFilename}.pdf`;
+  const blob = doc.output('blob');
+
+  return { blob, filename };
+}

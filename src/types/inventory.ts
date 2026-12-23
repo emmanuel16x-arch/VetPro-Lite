@@ -1,4 +1,4 @@
-import type { IdType } from './vet';
+import type { IdType, ModuleClosureData } from './vet';
 
 export type InventorySex = 'hembra' | 'macho';
 export type InventoryStageIndex = 0 | 1 | 2 | 3;
@@ -26,6 +26,7 @@ export interface InventorySettings {
 export interface InventorySessionState {
   animals: InventoryRecord[];
   settings: InventorySettings;
+  closure?: ModuleClosureData;
 }
 
 export interface InventoryCategoryStat {

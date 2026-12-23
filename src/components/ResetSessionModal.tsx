@@ -70,7 +70,9 @@ export const ResetSessionModal: React.FC<ResetSessionModalProps> = ({
             <p className="text-sm leading-relaxed text-stone-700">
               Esta acción eliminará permanentemente los{' '}
               <strong className="font-mono-tabular">{animalCount}</strong> animales
-              registrados, los tratamientos y las recomendaciones de la jornada actual.
+              registrados, los tratamientos y las recomendaciones de{' '}
+              <strong>Palpación Reproductiva</strong>. Los datos de{' '}
+              <strong>Inventario</strong> permanecerán intactos.
             </p>
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
               Asegúrate de haber descargado el informe PDF antes de limpiar los datos.

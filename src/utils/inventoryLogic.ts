@@ -31,6 +31,20 @@ export function getStageLabel(
   return STAGE_LABELS[species][sex][stageIndex];
 }
 
+/**
+ * Actualiza las etiquetas visibles (`categoryLabel`) de todos los registros de
+ * inventario al cambiar la especie en Apertura, preservando (sex, stageIndex).
+ */
+export function refreshInventoryLabelsForSpecies(
+  animals: InventoryRecord[],
+  species: Species
+): InventoryRecord[] {
+  return animals.map((animal) => ({
+    ...animal,
+    categoryLabel: getStageLabel(species, animal.sex, animal.stageIndex),
+  }));
+}
+
 export function getStageOptions(
   species: Species,
   sex: InventorySex

@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Calendar, Check, MapPin, ShieldCheck, User } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Calendar,
+  Check,
+  MapPin,
+  RotateCcw,
+  ShieldCheck,
+  User,
+} from 'lucide-react';
 import { DOCTOR_INFO } from '../constants/doctorAssets';
 import type { SessionInfo, Species } from '../types/vet';
 import {
@@ -12,12 +21,24 @@ import { PWAInstallButton } from './PWAInstallButton';
 
 interface SessionSetupScreenProps {
   session: SessionInfo;
+  palpationCount: number;
+  inventoryCount: number;
+  weightCount: number;
   onStartSession: (updatedSession: SessionInfo) => void;
+  onRequestResetPalpation: () => void;
+  onRequestResetInventory: () => void;
+  onRequestResetWeight: () => void;
 }
 
 export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
   session,
+  palpationCount,
+  inventoryCount,
+  weightCount,
   onStartSession,
+  onRequestResetPalpation,
+  onRequestResetInventory,
+  onRequestResetWeight,
 }) => {
   const [species, setSpecies] = useState<Species>(session.species);
   const [farmName, setFarmName] = useState(session.farmName);
@@ -30,9 +51,18 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
   const nativePickerRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    setSpecies(session.species);
+    setFarmName(session.farmName);
+    setOwnerName(session.ownerName);
+    setLotName(session.lotName);
     setDate(session.date);
     setDateText(formatDateDisplay(session.date));
-  }, [session.date]);
+  }, [session.species, session.farmName, session.ownerName, session.lotName, session.date]);
+
+  const hasSavedData = palpationCount > 0 || inventoryCount > 0 || weightCount > 0;
+  const speciesChangedWithData = hasSavedData && species !== session.species;
+  const dateChangedWithPalpation = palpationCount > 0 && date !== session.date;
+  const willRecalculate = speciesChangedWithData || dateChangedWithPalpation;
 
   const handleDateTextChange = (rawVal: string) => {
     const masked = formatDateMaskDMY(rawVal);
@@ -165,6 +195,70 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                 Configura los datos del lote antes de entrar al corral.
               </p>
             </div>
+
+            {hasSavedData && (
+              <div
+                role="status"
+                aria-label="Registros activos en el dispositivo"
+                className="mb-5 rounded-xl border border-amber-200 bg-amber-50/90 p-3.5 text-amber-950"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                    aria-hidden="true"
+                  />
+                  <div className="min-w-0 flex-1 space-y-2.5">
+                    <p className="text-xs leading-relaxed font-medium">
+                      Hay datos activos guardados en este dispositivo:{' '}
+                      <strong className="font-mono-tabular">
+                        {palpationCount} en Palpación
+                      </strong>
+                      {' · '}
+                      <strong className="font-mono-tabular">
+                        {inventoryCount} en Inventario
+                      </strong>
+                      {' · '}
+                      <strong className="font-mono-tabular">
+                        {weightCount} en Pesaje
+                      </strong>
+                      . Si cambias de finca, reinicia cada módulo antes de continuar.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {palpationCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={onRequestResetPalpation}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Reiniciar Palpación</span>
+                        </button>
+                      )}
+                      {inventoryCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={onRequestResetInventory}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Reiniciar Inventario</span>
+                        </button>
+                      )}
+                      {weightCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={onRequestResetWeight}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Reiniciar Pesaje</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handleSubmit} className="space-y-5" noValidate>
               {/* 1. Especie (Selector táctil obligatorio) */}
@@ -356,12 +450,38 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                 )}
               </div>
 
+              {/* Alerta de recálculo automático al editar especie o fecha con datos */}
+              {willRecalculate && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-medium leading-relaxed text-amber-950"
+                >
+                  <AlertTriangle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-amber-700"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    Al guardar estos cambios se recalcularán automáticamente{' '}
+                    {speciesChangedWithData && dateChangedWithPalpation
+                      ? 'las FPP de Palpación y las etiquetas etarias de Inventario'
+                      : speciesChangedWithData
+                      ? 'las FPP de Palpación (283d/310d) y las etiquetas de Inventario'
+                      : 'las fechas probables de parto (FPP) de Palpación'}
+                    .
+                  </span>
+                </div>
+              )}
+
               {/* 6. CTA Principal */}
               <button
                 type="submit"
                 className="flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#146C43] px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-[#115937] active:scale-[0.99]"
               >
-                <span>Iniciar Trabajo en Corral</span>
+                <span>
+                  {willRecalculate
+                    ? 'Guardar y Recalcular Jornada'
+                    : 'Iniciar Trabajo en Corral'}
+                </span>
                 <ArrowRight className="h-5 w-5" aria-hidden="true" />
               </button>
             </form>

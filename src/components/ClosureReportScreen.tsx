@@ -5,21 +5,32 @@ import {
   ArrowLeft,
   BarChart3,
   CheckCircle2,
+  ClipboardList,
   Download,
   Edit3,
   FileText,
   Plus,
   RotateCcw,
+  Scale,
   Share2,
   Sparkles,
   Syringe,
   Trash2,
 } from 'lucide-react';
-import type { TreatmentRecord, TreatmentTargetGroup, VetSessionState } from '../types/vet';
+import type { InventorySessionState } from '../types/inventory';
+import type {
+  ModuleClosureData,
+  TreatmentRecord,
+  TreatmentTargetGroup,
+  VetSessionState,
+} from '../types/vet';
+import type { WeightExportSortOrder, WeightSessionState } from '../types/weight';
 import {
   renderBarChartToDataUrl,
   renderPieChartToDataUrl,
 } from '../utils/chartRenderer';
+import { calculateInventoryStatistics } from '../utils/inventoryLogic';
+import { generateInventoryReportPdf } from '../utils/inventoryPdfGenerator';
 import { generateVeterinaryReportPdf } from '../utils/pdfGenerator';
 import {
   LOW_CC_THRESHOLD,
@@ -27,79 +38,157 @@ import {
   formatAnimalIdUI,
   formatDateDisplay,
 } from '../utils/vetLogic';
+import { calculateWeightStatistics } from '../utils/weightLogic';
+import { generateWeightReportPdf } from '../utils/weightPdfGenerator';
+
+export type ClosureActiveModule = 'palpacion' | 'inventario' | 'pesaje';
 
 interface ClosureReportScreenProps {
+  activeModule: ClosureActiveModule;
   state: VetSessionState;
+  inventoryState: InventorySessionState;
+  weightState: WeightSessionState;
   onBackToCorral: () => void;
   onAddTreatment: (treatment: Omit<TreatmentRecord, 'id'>) => void;
   onUpdateTreatment: (id: string, updated: Omit<TreatmentRecord, 'id'>) => void;
   onDeleteTreatment: (id: string) => void;
   onAddRecommendation: (text: string) => void;
   onDeleteRecommendation: (index: number) => void;
-  onRequestResetSession: () => void;
+  onChangeGeneralNotes: (notes: string) => void;
+  onRequestResetModule: () => void;
 }
 
-const TARGET_GROUPS: TreatmentTargetGroup[] = [
+const PALPATION_TARGET_GROUPS: TreatmentTargetGroup[] = [
   'Todo el lote',
   'Animales vacíos',
   'Animales preñados',
   'Baja condición corporal',
 ];
 
-const QUICK_RECOMMENDATIONS = [
-  'Bañar todo el ganado para el control de moscas y ectoparásitos.',
-  'Desparasitar con levamisol según peso vivo.',
-  'Programar IATF con animales vacíos en buena condición corporal.',
-  'Reforzar suplementación mineral en vientres con baja condición corporal.',
+const GENERAL_TARGET_GROUPS: TreatmentTargetGroup[] = [
+  'Todo el lote',
+  'Hembras',
+  'Machos',
 ];
+
+const QUICK_RECOMMENDATIONS_BY_MODULE: Record<ClosureActiveModule, string[]> = {
+  palpacion: [
+    'Bañar todo el ganado para el control de moscas y ectoparásitos.',
+    'Desparasitar con levamisol según peso vivo.',
+    'Programar IATF con animales vacíos en buena condición corporal.',
+    'Reforzar suplementación mineral en vientres con baja condición corporal.',
+  ],
+  inventario: [
+    'Verificar y reponer aretes o dispositivos RFID faltantes en animales S/N.',
+    'Separar lotes según categoría etaria para optimizar manejo y pastoreo.',
+    'Programar refuerzo de vacunación y control parasitario en el lote inventariado.',
+    'Actualizar el libro de potrero con el conteo físico verificado en corral.',
+  ],
+  pesaje: [
+    'Ajustar ración y suplementación mineral en animales por debajo de 250 kg.',
+    'Apartar lote cabeza (> 450 kg) para programación de salida o beneficio.',
+    'Desparasitar el lote de recría según peso vivo promedio registrado.',
+    'Programar próximo control de ganancia diaria de peso (GDP) en 30 días.',
+  ],
+};
 
 const DOSE_OPTIONS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
+  activeModule,
   state,
+  inventoryState,
+  weightState,
   onBackToCorral,
   onAddTreatment,
   onUpdateTreatment,
   onDeleteTreatment,
   onAddRecommendation,
   onDeleteRecommendation,
-  onRequestResetSession,
+  onChangeGeneralNotes,
+  onRequestResetModule,
 }) => {
-  const { session, animals, treatments, recommendations } = state;
-  const stats = useMemo(
-    () => calculateSessionStatistics(animals, session.species),
-    [animals, session.species]
+  const { session } = state;
+
+  const activeClosure: ModuleClosureData = useMemo(() => {
+    if (activeModule === 'inventario') {
+      return (
+        inventoryState.closure ?? {
+          treatments: [],
+          recommendations: [],
+          generalNotes: '',
+        }
+      );
+    }
+    if (activeModule === 'pesaje') {
+      return weightState.closure;
+    }
+    return {
+      treatments: state.treatments,
+      recommendations: state.recommendations,
+      generalNotes: state.generalNotes ?? '',
+    };
+  }, [
+    activeModule,
+    inventoryState.closure,
+    state.generalNotes,
+    state.recommendations,
+    state.treatments,
+    weightState.closure,
+  ]);
+
+  const { treatments, recommendations, generalNotes } = activeClosure;
+
+  const palpationStats = useMemo(
+    () => calculateSessionStatistics(state.animals, session.species),
+    [state.animals, session.species]
+  );
+
+  const inventoryStats = useMemo(
+    () => calculateInventoryStatistics(inventoryState.animals, session.species),
+    [inventoryState.animals, session.species]
+  );
+
+  const weightStats = useMemo(
+    () => calculateWeightStatistics(weightState.records),
+    [weightState.records]
   );
 
   const chartPreviews = useMemo(() => {
-    if (typeof document === 'undefined') {
+    if (activeModule !== 'palpacion' || typeof document === 'undefined') {
       return { general: '', empty: '', gestation: '' };
     }
     const general = renderPieChartToDataUrl('Distribución General (Preñadas vs. Vacías)', [
-      { label: 'Preñadas', value: stats.pregnantCount, color: '#146C43' },
-      { label: 'Vacías', value: stats.emptyCount, color: '#D9531E' },
+      { label: 'Preñadas', value: palpationStats.pregnantCount, color: '#146C43' },
+      { label: 'Vacías', value: palpationStats.emptyCount, color: '#D9531E' },
     ]);
     const empty = renderPieChartToDataUrl(
       'Clasificación de Animales Vacíos',
       [
         {
           label: 'CL (Cuerpo Lúteo)',
-          value: stats.emptyByStructure.find((s) => s.structure === 'CL')?.count ?? 0,
+          value:
+            palpationStats.emptyByStructure.find((s) => s.structure === 'CL')?.count ?? 0,
           color: '#0F766E',
         },
         {
           label: 'F10 (Folículo ≥10mm)',
-          value: stats.emptyByStructure.find((s) => s.structure === 'F10')?.count ?? 0,
+          value:
+            palpationStats.emptyByStructure.find((s) => s.structure === 'F10')?.count ??
+            0,
           color: '#2563EB',
         },
         {
           label: 'F5 (Folículo ~5mm)',
-          value: stats.emptyByStructure.find((s) => s.structure === 'F5')?.count ?? 0,
+          value:
+            palpationStats.emptyByStructure.find((s) => s.structure === 'F5')?.count ?? 0,
           color: '#D97706',
         },
         {
           label: 'Quiste Ovárico',
-          value: stats.emptyByStructure.find((s) => s.structure === 'Quiste')?.count ?? 0,
+          value:
+            palpationStats.emptyByStructure.find((s) => s.structure === 'Quiste')
+              ?.count ?? 0,
           color: '#DC2626',
         },
       ],
@@ -107,10 +196,14 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     );
     const gestation = renderBarChartToDataUrl(
       'Distribución de Preñadas por Mes de Gestación',
-      stats.pregnantByMonth.map((m) => ({ label: m.label, value: m.count }))
+      palpationStats.pregnantByMonth.map((m) => ({ label: m.label, value: m.count }))
     );
     return { general, empty, gestation };
-  }, [stats]);
+  }, [activeModule, palpationStats]);
+
+  const targetGroups =
+    activeModule === 'palpacion' ? PALPATION_TARGET_GROUPS : GENERAL_TARGET_GROUPS;
+  const quickRecommendations = QUICK_RECOMMENDATIONS_BY_MODULE[activeModule];
 
   // Treatment builder state
   const [product, setProduct] = useState('');
@@ -121,6 +214,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
 
   // Recommendation builder state
   const [recText, setRecText] = useState('');
+
+  // Pesaje sort order option
+  const [weightSortOrder, setWeightSortOrder] = useState<WeightExportSortOrder>('pass');
 
   // PDF generation state
   const [isGenerating, setIsGenerating] = useState(false);
@@ -186,7 +282,23 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     setIsGenerating(true);
     setPdfError('');
     try {
-      const result = await generateVeterinaryReportPdf(state);
+      let result: { blob: Blob; filename: string };
+      if (activeModule === 'inventario') {
+        result = await generateInventoryReportPdf(
+          session,
+          inventoryState.animals,
+          activeClosure
+        );
+      } else if (activeModule === 'pesaje') {
+        result = await generateWeightReportPdf(
+          session,
+          weightState.records,
+          activeClosure,
+          weightSortOrder
+        );
+      } else {
+        result = await generateVeterinaryReportPdf(state);
+      }
       setGeneratedPdf(result);
       triggerDownload(result.blob, result.filename);
     } catch (err) {
@@ -209,8 +321,8 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     ) {
       try {
         await navigator.share({
-          title: `Informe Reproductivo - ${session.farmName}`,
-          text: `Informe de palpación (${session.farmName} · ${formatDateDisplay(session.date)})`,
+          title: `Informe ${moduleTitle} - ${session.farmName}`,
+          text: `Informe de ${moduleTitle.toLowerCase()} (${session.farmName} · ${formatDateDisplay(session.date)})`,
           files: [file],
         });
       } catch {
@@ -220,6 +332,27 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
       triggerDownload(generatedPdf.blob, generatedPdf.filename);
     }
   };
+
+  const backLabel =
+    activeModule === 'inventario'
+      ? 'Volver al Inventario'
+      : activeModule === 'pesaje'
+        ? 'Volver al Pesaje'
+        : 'Volver al Corral';
+
+  const moduleTitle =
+    activeModule === 'inventario'
+      ? 'Inventario'
+      : activeModule === 'pesaje'
+        ? 'Pesaje Corporal'
+        : 'Palpación Reproductiva';
+
+  const resetButtonLabel =
+    activeModule === 'inventario'
+      ? 'Reiniciar Inventario'
+      : activeModule === 'pesaje'
+        ? 'Reiniciar Pesaje'
+        : 'Nueva Jornada / Limpiar Datos';
 
   return (
     <div className="min-h-screen bg-[#F6F7F4] pb-16 text-[#111815]">
@@ -232,12 +365,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
             className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-800 hover:bg-stone-100 whitespace-nowrap shrink-0"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>Volver al Corral</span>
+            <span>{backLabel}</span>
           </button>
 
           <div className="min-w-0 text-right">
             <h1 className="font-display truncate text-base font-bold text-stone-900">
-              Cierre y Reporte PDF
+              Cierre y Reporte PDF · {moduleTitle}
             </h1>
             <p className="truncate text-xs text-stone-500">
               {session.farmName} · {session.species === 'bufalino' ? 'Bufalino' : 'Bovino'}
@@ -247,152 +380,326 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6 px-4 py-5 sm:px-6">
-        {/* Resumen Rápido de Resultados */}
-        <section className="rounded-2xl border border-stone-200 bg-white p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
-            <div>
-              <h2 className="font-display text-lg font-bold text-stone-900">
-                Resumen de la Jornada
-              </h2>
-              <p className="text-xs text-stone-500">
-                {session.farmName} · {formatDateDisplay(session.date)}
-                {session.lotName ? ` · ${session.lotName}` : ''}
-              </p>
-            </div>
-            <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
-              <span className="text-stone-900">Total: {stats.total}</span>
-              <span className="text-[#146C43]">Preñadas: {stats.pregnantCount}</span>
-              <span className="text-[#C2410C]">Vacías: {stats.emptyCount}</span>
-            </div>
-          </div>
-
-          <p className="mt-3.5 rounded-xl bg-emerald-50/70 px-4 py-3 text-sm leading-relaxed text-emerald-950">
-            {stats.executiveSummaryText}
-          </p>
-        </section>
-
-        {/* Indicadores y Gráficas Reproductivas Detalladas */}
-        <section className="rounded-2xl border border-stone-200 bg-white p-5">
-          <div className="mb-4 flex items-center gap-2.5">
-            <BarChart3 className="h-5 w-5 text-[#146C43]" aria-hidden="true" />
-            <h2 className="font-display text-lg font-bold text-stone-900">
-              Indicadores y Gráficas Reproductivas
-            </h2>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
-              <p className="text-xs font-semibold text-stone-600">Tasa de Preñez</p>
-              <p className="font-mono-tabular mt-1 text-2xl font-bold text-[#146C43]">
-                {stats.pregnantPct.toFixed(1)}%
-              </p>
-              <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
-                {stats.pregnantCount}/{stats.total} · Prom. {stats.avgGestationMonths.toFixed(1)}m
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-600">
-                <Activity className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-                <span>Ciclicidad en Vacías</span>
+        {/* =================================================================
+            RESUMEN ESPECÍFICO DEL MÓDULO
+           ================================================================= */}
+        {activeModule === 'palpacion' && (
+          <>
+            <section className="rounded-2xl border border-stone-200 bg-white p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-stone-900">
+                    Resumen de la Jornada
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    {session.farmName} · {formatDateDisplay(session.date)}
+                    {session.lotName ? ` · ${session.lotName}` : ''}
+                  </p>
+                </div>
+                <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
+                  <span className="text-stone-900">Total: {palpationStats.total}</span>
+                  <span className="text-[#146C43]">
+                    Preñadas: {palpationStats.pregnantCount}
+                  </span>
+                  <span className="text-[#C2410C]">
+                    Vacías: {palpationStats.emptyCount}
+                  </span>
+                </div>
               </div>
-              <p className="font-mono-tabular mt-1 text-2xl font-bold text-teal-800">
-                {stats.cyclingEmptyPct.toFixed(1)}%
-              </p>
-              <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
-                {stats.cyclingEmptyCount} cíclicas (CL/F10) · {stats.anestrusEmptyCount} F5/Quiste
-              </p>
-            </div>
 
-            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
-              <p className="text-xs font-semibold text-stone-600">CC Promedio Lote</p>
-              <p className="font-mono-tabular mt-1 text-2xl font-bold text-stone-900">
-                {stats.avgCCAll.toFixed(1)}
+              <p className="mt-3.5 rounded-xl bg-emerald-50/70 px-4 py-3 text-sm leading-relaxed text-emerald-950">
+                {palpationStats.executiveSummaryText}
               </p>
-              <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
-                Preñ: {stats.pregnantCount > 0 ? stats.avgCCPregnant.toFixed(1) : '—'} · Vac:{' '}
-                {stats.emptyCount > 0 ? stats.avgCCEmpty.toFixed(1) : '—'}
-              </p>
-            </div>
+            </section>
 
-            <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-700" aria-hidden="true" />
-                <span>Baja CC (≤ {LOW_CC_THRESHOLD.toFixed(1)})</span>
+            {/* Indicadores y Gráficas Reproductivas Detalladas */}
+            <section className="rounded-2xl border border-stone-200 bg-white p-5">
+              <div className="mb-4 flex items-center gap-2.5">
+                <BarChart3 className="h-5 w-5 text-[#146C43]" aria-hidden="true" />
+                <h2 className="font-display text-lg font-bold text-stone-900">
+                  Indicadores y Gráficas Reproductivas
+                </h2>
               </div>
-              <p className="font-mono-tabular mt-1 text-2xl font-bold text-amber-800">
-                {stats.lowCCCount}
-              </p>
-              <p className="font-mono-tabular mt-0.5 text-xs text-amber-900">
-                {stats.lowCCPct.toFixed(1)}% del lote requiere atención
-              </p>
+
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+                  <p className="text-xs font-semibold text-stone-600">Tasa de Preñez</p>
+                  <p className="font-mono-tabular mt-1 text-2xl font-bold text-[#146C43]">
+                    {palpationStats.pregnantPct.toFixed(1)}%
+                  </p>
+                  <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
+                    {palpationStats.pregnantCount}/{palpationStats.total} · Prom.{' '}
+                    {palpationStats.avgGestationMonths.toFixed(1)}m
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-600">
+                    <Activity className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
+                    <span>Ciclicidad en Vacías</span>
+                  </div>
+                  <p className="font-mono-tabular mt-1 text-2xl font-bold text-teal-800">
+                    {palpationStats.cyclingEmptyPct.toFixed(1)}%
+                  </p>
+                  <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
+                    {palpationStats.cyclingEmptyCount} cíclicas (CL/F10) ·{' '}
+                    {palpationStats.anestrusEmptyCount} F5/Quiste
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+                  <p className="text-xs font-semibold text-stone-600">CC Promedio Lote</p>
+                  <p className="font-mono-tabular mt-1 text-2xl font-bold text-stone-900">
+                    {palpationStats.avgCCAll.toFixed(1)}
+                  </p>
+                  <p className="font-mono-tabular mt-0.5 text-xs text-stone-600">
+                    Preñ:{' '}
+                    {palpationStats.pregnantCount > 0
+                      ? palpationStats.avgCCPregnant.toFixed(1)
+                      : '—'}{' '}
+                    · Vac:{' '}
+                    {palpationStats.emptyCount > 0
+                      ? palpationStats.avgCCEmpty.toFixed(1)
+                      : '—'}
+                  </p>
+                </div>
+
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-900">
+                    <AlertTriangle
+                      className="h-3.5 w-3.5 text-amber-700"
+                      aria-hidden="true"
+                    />
+                    <span>Baja CC (≤ {LOW_CC_THRESHOLD.toFixed(1)})</span>
+                  </div>
+                  <p className="font-mono-tabular mt-1 text-2xl font-bold text-amber-800">
+                    {palpationStats.lowCCCount}
+                  </p>
+                  <p className="font-mono-tabular mt-0.5 text-xs text-amber-900">
+                    {palpationStats.lowCCPct.toFixed(1)}% del lote requiere atención
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {chartPreviews.general && (
+                  <img
+                    src={chartPreviews.general}
+                    alt="Gráfica de distribución general preñadas vs vacías"
+                    className="w-full rounded-xl border border-stone-200 bg-white"
+                  />
+                )}
+                {chartPreviews.empty && (
+                  <img
+                    src={chartPreviews.empty}
+                    alt="Gráfica de clasificación de animales vacíos"
+                    className="w-full rounded-xl border border-stone-200 bg-white"
+                  />
+                )}
+              </div>
+
+              {chartPreviews.gestation && (
+                <div className="mt-4">
+                  <img
+                    src={chartPreviews.gestation}
+                    alt="Gráfica de preñadas por mes de gestación"
+                    className="w-full rounded-xl border border-stone-200 bg-white"
+                  />
+                </div>
+              )}
+
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+                <h3 className="text-sm font-bold text-amber-950">
+                  Listado Destacado: Animales con Baja Condición Corporal (CC ≤{' '}
+                  {LOW_CC_THRESHOLD.toFixed(1)})
+                </h3>
+                {palpationStats.lowCCAnimals.length === 0 ? (
+                  <p className="mt-1 text-xs text-stone-600">
+                    No se registraron animales con condición corporal ≤{' '}
+                    {LOW_CC_THRESHOLD.toFixed(1)} en esta jornada.
+                  </p>
+                ) : (
+                  <ul className="mt-2.5 divide-y divide-amber-200/70">
+                    {palpationStats.lowCCAnimals.map((animal) => (
+                      <li
+                        key={animal.id}
+                        className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
+                      >
+                        <span className="font-mono-tabular font-bold text-stone-900">
+                          {formatAnimalIdUI(animal.idType, animal.idValue)}
+                        </span>
+                        <span className="text-stone-700">
+                          {animal.status === 'prenada'
+                            ? `Preñada ${animal.gestationMonths}m`
+                            : `Vacía ${animal.structure} (${animal.ovary})`}
+                        </span>
+                        <span className="font-mono-tabular font-bold text-amber-900">
+                          CC {animal.cc.toFixed(1)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </section>
+          </>
+        )}
+
+        {activeModule === 'inventario' && (
+          <section className="rounded-2xl border border-stone-200 bg-white p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <ClipboardList className="h-5 w-5 text-[#146C43]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-lg font-bold text-stone-900">
+                    Resumen de Inventario de Rebaño
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    {session.farmName} · {formatDateDisplay(session.date)}
+                    {session.lotName ? ` · ${session.lotName}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
+                <span className="text-stone-900">Total: {inventoryStats.total}</span>
+                <span className="text-[#146C43]">
+                  Hembras: {inventoryStats.femaleCount} ({inventoryStats.femalePct.toFixed(1)}%)
+                </span>
+                <span className="text-slate-800">
+                  Machos: {inventoryStats.maleCount} ({inventoryStats.malePct.toFixed(1)}%)
+                </span>
+              </div>
             </div>
-          </div>
 
-          {/* Gráficas offline renderizadas */}
-          <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {chartPreviews.general && (
-              <img
-                src={chartPreviews.general}
-                alt="Gráfica de distribución general preñadas vs vacías"
-                className="w-full rounded-xl border border-stone-200 bg-white"
-              />
-            )}
-            {chartPreviews.empty && (
-              <img
-                src={chartPreviews.empty}
-                alt="Gráfica de clasificación de animales vacíos"
-                className="w-full rounded-xl border border-stone-200 bg-white"
-              />
-            )}
-          </div>
-
-          {chartPreviews.gestation && (
-            <div className="mt-4">
-              <img
-                src={chartPreviews.gestation}
-                alt="Gráfica de preñadas por mes de gestación"
-                className="w-full rounded-xl border border-stone-200 bg-white"
-              />
+            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {inventoryStats.byCategory.map((cat) => (
+                <div
+                  key={`${cat.sex}-${cat.stageIndex}`}
+                  className="rounded-xl border border-stone-200 bg-stone-50/70 p-3"
+                >
+                  <p className="text-xs font-semibold text-stone-600">{cat.label}</p>
+                  <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-950">
+                    {cat.count}
+                  </p>
+                  <p className="font-mono-tabular text-xs text-stone-500">
+                    {cat.pct.toFixed(1)}%
+                  </p>
+                </div>
+              ))}
             </div>
-          )}
+          </section>
+        )}
 
-          {/* Listado destacado de animales con Baja CC */}
-          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-            <h3 className="text-sm font-bold text-amber-950">
-              Listado Destacado: Animales con Baja Condición Corporal (CC ≤{' '}
-              {LOW_CC_THRESHOLD.toFixed(1)})
-            </h3>
-            {stats.lowCCAnimals.length === 0 ? (
-              <p className="mt-1 text-xs text-stone-600">
-                No se registraron animales con condición corporal ≤{' '}
-                {LOW_CC_THRESHOLD.toFixed(1)} en esta jornada.
-              </p>
-            ) : (
-              <ul className="mt-2.5 divide-y divide-amber-200/70">
-                {stats.lowCCAnimals.map((animal) => (
-                  <li
-                    key={animal.id}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
-                  >
-                    <span className="font-mono-tabular font-bold text-stone-900">
-                      {formatAnimalIdUI(animal.idType, animal.idValue)}
-                    </span>
-                    <span className="text-stone-700">
-                      {animal.status === 'prenada'
-                        ? `Preñada ${animal.gestationMonths}m`
-                        : `Vacía ${animal.structure} (${animal.ovary})`}
-                    </span>
-                    <span className="font-mono-tabular font-bold text-amber-900">
-                      CC {animal.cc.toFixed(1)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </section>
+        {activeModule === 'pesaje' && (
+          <section className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <Scale className="h-5 w-5 text-[#146C43]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-lg font-bold text-stone-900">
+                    Resumen de Pesaje Corporal
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    {session.farmName} · {formatDateDisplay(session.date)}
+                    {session.lotName ? ` · ${session.lotName}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
+                <span className="text-stone-900">
+                  Cabezas: {weightStats.totalCabezas}
+                </span>
+                <span className="text-[#146C43]">
+                  Prom: {weightStats.pesoPromedioKg.toFixed(1)} kg
+                </span>
+              </div>
+            </div>
 
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+              <div className="rounded-xl border border-stone-200 bg-emerald-50/60 p-3">
+                <p className="text-xs font-semibold text-emerald-900">Cabezas Pesadas</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-[#146C43]">
+                  {weightStats.totalCabezas}
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">Peso Total</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {weightStats.pesoTotalKg.toFixed(1)} kg
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-emerald-50/60 p-3">
+                <p className="text-xs font-semibold text-emerald-900">Peso Promedio</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-[#146C43]">
+                  {weightStats.pesoPromedioKg.toFixed(1)} kg
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">Peso Mínimo</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {weightStats.totalCabezas > 0
+                    ? `${weightStats.pesoMinKg.toFixed(1)} kg`
+                    : '—'}
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">Peso Máximo</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {weightStats.totalCabezas > 0
+                    ? `${weightStats.pesoMaxKg.toFixed(1)} kg`
+                    : '—'}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="rounded-xl border border-stone-200 p-3.5">
+                <h3 className="text-xs font-bold tracking-wide text-stone-700 uppercase">
+                  Comparativa por Sexo
+                </h3>
+                <div className="mt-2.5 space-y-2">
+                  {weightStats.resumenPorSexo.map((row) => (
+                    <div
+                      key={row.sex}
+                      className="flex items-center justify-between text-xs"
+                    >
+                      <span className="font-bold text-stone-900">
+                        {row.sex} ({row.count} · {row.pct.toFixed(1)}%)
+                      </span>
+                      <span className="font-mono-tabular text-stone-700">
+                        {row.totalKg.toFixed(1)} kg · Prom{' '}
+                        {row.count > 0 ? `${row.avgKg.toFixed(1)} kg` : '—'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-stone-200 p-3.5">
+                <h3 className="text-xs font-bold tracking-wide text-stone-700 uppercase">
+                  Distribución por Rangos de Peso
+                </h3>
+                <div className="mt-2.5 space-y-2">
+                  {weightStats.distribucionPorRangos.map((bucket) => (
+                    <div
+                      key={bucket.key}
+                      className="flex items-center justify-between text-xs"
+                    >
+                      <span className="font-semibold text-stone-800">{bucket.label}</span>
+                      <span className="font-mono-tabular font-bold text-stone-900">
+                        {bucket.count} ({bucket.pct.toFixed(1)}%)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* =================================================================
+            BLOQUE COMPARTIDO DE CIERRE (TRATAMIENTOS + RECOMENDACIONES)
+           ================================================================= */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
           {/* 1. Constructor de Tratamientos Aplicados */}
           <section className="rounded-2xl border border-stone-200 bg-white p-5">
@@ -409,7 +716,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   htmlFor="treatment-product"
                   className="mb-1.5 block text-xs font-semibold text-stone-700"
                 >
-                  Fármaco / Producto
+                  Fármaco / Producto (Vacunas, desparasitantes, vitaminas...)
                 </label>
                 <input
                   id="treatment-product"
@@ -419,7 +726,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                     setProduct(e.target.value);
                     if (treatmentError) setTreatmentError('');
                   }}
-                  placeholder="Ej. Ivermectina 1%, Oxitetraciclina, GnRH..."
+                  placeholder="Ej. Ivermectina 1%, Oxitetraciclina, Complejo B..."
                   className="min-h-[44px] w-full rounded-xl border border-stone-300 px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#146C43] focus:outline-none focus:ring-2 focus:ring-emerald-100"
                 />
                 {treatmentError && (
@@ -436,20 +743,18 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                 >
                   Dosis (1cc a 20cc)
                 </label>
-                <div className="flex items-center gap-2">
-                  <select
-                    id="treatment-dose"
-                    value={doseCc}
-                    onChange={(e) => setDoseCc(Number(e.target.value))}
-                    className="font-mono-tabular min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-semibold text-stone-900 focus:border-[#146C43] focus:outline-none focus:ring-2 focus:ring-emerald-100"
-                  >
-                    {DOSE_OPTIONS.map((cc) => (
-                      <option key={cc} value={cc}>
-                        {cc} cc
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <select
+                  id="treatment-dose"
+                  value={doseCc}
+                  onChange={(e) => setDoseCc(Number(e.target.value))}
+                  className="font-mono-tabular min-h-[44px] w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-semibold text-stone-900 focus:border-[#146C43] focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                >
+                  {DOSE_OPTIONS.map((cc) => (
+                    <option key={cc} value={cc}>
+                      {cc} cc
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -457,7 +762,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   Grupo / Lote Objetivo
                 </span>
                 <div className="grid grid-cols-2 gap-2">
-                  {TARGET_GROUPS.map((group) => (
+                  {targetGroups.map((group) => (
                     <button
                       key={group}
                       type="button"
@@ -583,7 +888,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                 Sugerencias rápidas (1 toque):
               </p>
               <div className="flex flex-col gap-2">
-                {QUICK_RECOMMENDATIONS.map((suggestion) => (
+                {quickRecommendations.map((suggestion) => (
                   <button
                     key={suggestion}
                     type="button"
@@ -619,16 +924,74 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           </section>
         </div>
 
-        {/* 3. Botón Principal de Generación PDF */}
+        {/* 3. Observaciones Generales del Lote */}
+        <section className="rounded-2xl border border-stone-200 bg-white p-5">
+          <label
+            htmlFor="general-notes-input"
+            className="font-display mb-2 block text-base font-bold text-stone-900"
+          >
+            Observaciones Generales del Lote
+          </label>
+          <textarea
+            id="general-notes-input"
+            rows={3}
+            value={generalNotes}
+            onChange={(e) => onChangeGeneralNotes(e.target.value)}
+            placeholder="Anota condiciones del corral, estado del potrero, disponibilidad de agua/sal o comentarios generales para el propietario..."
+            className="w-full rounded-xl border border-stone-300 px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#146C43] focus:outline-none focus:ring-2 focus:ring-emerald-100"
+          />
+          <p className="mt-1.5 text-xs text-stone-500">
+            Se guarda automáticamente en este módulo y se incluye al final del informe PDF si contiene texto.
+          </p>
+        </section>
+
+        {/* 4. Botón Principal de Generación PDF */}
         <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+          {activeModule === 'pesaje' && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+              <span className="text-xs font-bold tracking-wide text-stone-700 uppercase">
+                Orden del listado en el PDF
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWeightSortOrder('pass')}
+                  aria-pressed={weightSortOrder === 'pass'}
+                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    weightSortOrder === 'pass'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Orden de pasada
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeightSortOrder('weight_desc')}
+                  aria-pressed={weightSortOrder === 'weight_desc'}
+                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    weightSortOrder === 'weight_desc'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Mayor a menor peso
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-display text-lg font-bold text-stone-900">
-                Documento Final (2 Bloques · Offline)
+                Informe Final · {moduleTitle} (Offline)
               </h2>
               <p className="mt-0.5 text-xs text-stone-600">
-                Página 1: Resumen ejecutivo y gráficas · Página 2+: Listados ascendentes,
-                tratamientos, recomendaciones y firma.
+                {activeModule === 'palpacion'
+                  ? 'Página 1: Resumen ejecutivo y gráficas · Página 2+: Listados ascendentes, baja CC, tratamientos, recomendaciones y firma.'
+                  : activeModule === 'inventario'
+                    ? 'Incluye resumen por sexo y categoría etaria, listado detallado, tratamientos, recomendaciones, observaciones y firma.'
+                    : 'Incluye KPIs de peso, comparativa por sexo, rangos de peso, listado detallado, cierre veterinario y firma.'}
               </p>
             </div>
 
@@ -686,15 +1049,15 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           )}
         </section>
 
-        {/* Botón Nueva Jornada / Limpiar Datos */}
+        {/* Botón Reiniciar módulo */}
         <div className="flex justify-center pt-2">
           <button
             type="button"
-            onClick={onRequestResetSession}
+            onClick={onRequestResetModule}
             className="inline-flex min-h-[46px] items-center gap-2 rounded-xl border border-red-200 bg-white px-5 py-2.5 text-sm font-semibold text-red-700 transition hover:bg-red-50"
           >
             <RotateCcw className="h-4 w-4" aria-hidden="true" />
-            Nueva Jornada / Limpiar Datos
+            {resetButtonLabel}
           </button>
         </div>
       </main>

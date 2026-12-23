@@ -14,6 +14,7 @@ import {
   hasUnsavedClinicalProgress,
   isCaptureComplete,
   parseDMYToISO,
+  recalculateAnimalsForSession,
   sortAnimalsAscendingForReport,
 } from './vetLogic';
 import type { AnimalRecord } from '../types/vet';
@@ -180,4 +181,42 @@ test('DD/MM/AAAA masking, display formatting, and strict calendar validation wor
   assert.equal(parseDMYToISO('31/02/2026'), null);
   assert.equal(parseDMYToISO('15/13/2026'), null);
   assert.equal(parseDMYToISO('21/12/26'), null);
+});
+
+test('recalculateAnimalsForSession updates pregnant FPP on species/date change without touching empty animals', () => {
+  const initial: AnimalRecord[] = [
+    {
+      id: 'p1',
+      idType: 'chip',
+      idValue: '100001',
+      status: 'prenada',
+      gestationMonths: 3,
+      fpp: calculateFPP('2026-01-01', 'bovino', 3),
+      cc: 3.4,
+      note: 'Ok',
+      createdAt: 1,
+    },
+    {
+      id: 'v1',
+      idType: 'manual',
+      idValue: '22',
+      status: 'vacia',
+      structure: 'CL',
+      ovary: 'OD',
+      cc: 2.8,
+      note: 'Ciclando',
+      createdAt: 2,
+    },
+  ];
+
+  // Change species to bufalino (+27 days: 283 -> 310)
+  const bufalinoUpdated = recalculateAnimalsForSession(initial, '2026-01-01', 'bufalino');
+  assert.equal(bufalinoUpdated[0].fpp, '2026-08-09');
+  assert.equal(bufalinoUpdated[0].note, 'Ok');
+  assert.equal(bufalinoUpdated[1].fpp, undefined);
+  assert.equal(bufalinoUpdated[1].structure, 'CL');
+
+  // Change date by +10 days
+  const dateUpdated = recalculateAnimalsForSession(bufalinoUpdated, '2026-01-11', 'bufalino');
+  assert.equal(dateUpdated[0].fpp, '2026-08-19');
 });

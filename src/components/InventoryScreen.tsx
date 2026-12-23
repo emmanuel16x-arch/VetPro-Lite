@@ -4,14 +4,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
-  CheckCircle2,
-  Download,
   Edit3,
+  FileCheck2,
   Hash,
   Lock,
   Radio,
   RotateCcw,
-  Share2,
   Trash2,
   Volume2,
   VolumeX,
@@ -32,18 +30,19 @@ import {
   getStageLabel,
   getStageOptions,
 } from '../utils/inventoryLogic';
-import { generateInventoryReportPdf } from '../utils/inventoryPdfGenerator';
 import {
   playDuplicateAlertBeep,
   playRfidBeep,
   playSaveSuccessBeep,
 } from '../utils/soundEngine';
-import { extractRfidLast6, formatAnimalIdUI, formatDateDisplay } from '../utils/vetLogic';
+import { extractRfidLast6, formatAnimalIdUI } from '../utils/vetLogic';
+import { ConfirmDeleteAnimalModal } from './ConfirmDeleteAnimalModal';
 
 interface InventoryScreenProps {
   session: SessionInfo;
   inventoryState: InventorySessionState;
   onOpenActivitySelector: () => void;
+  onGoToReport: () => void;
   onToggleSound: () => void;
   onSetBurstMode: (
     enabled: boolean,
@@ -67,6 +66,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
   session,
   inventoryState,
   onOpenActivitySelector,
+  onGoToReport,
   onToggleSound,
   onSetBurstMode,
   onSaveAnimal,
@@ -116,14 +116,9 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
   // Modal de reinicio exclusivo de inventario
   const [resetModalOpen, setResetModalOpen] = useState(false);
-
-  // Exportación PDF
-  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-  const [pdfError, setPdfError] = useState('');
-  const [generatedPdf, setGeneratedPdf] = useState<{
-    blob: Blob;
-    filename: string;
-  } | null>(null);
+  const [pendingDeleteAnimal, setPendingDeleteAnimal] = useState<InventoryRecord | null>(
+    null
+  );
 
   const focusRfidFieldSafely = useCallback(() => {
     if (rfidInputRef.current && !manualOpen) {
@@ -375,23 +370,16 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
   // Selector de Sexo con mutación espejo 1 a 1 sobre selectedStageIndex
   const handleSelectSex = (nextSex: InventorySex) => {
+    if (burstMode && !editingId) return;
     setValidationMessage('');
     setSelectedSex(nextSex);
-
-    if (burstMode && !editingId && selectedStageIndex !== null) {
-      onSetBurstMode(true, { sex: nextSex, stageIndex: selectedStageIndex });
-    }
   };
 
   // Selector de Etapa Etaria (0..3) bajo el sexo activo
   const handleSelectStage = (stageIndex: InventoryStageIndex) => {
-    if (!selectedSex) return;
+    if (!selectedSex || (burstMode && !editingId)) return;
     setValidationMessage('');
     setSelectedStageIndex(stageIndex);
-
-    if (burstMode && !editingId) {
-      onSetBurstMode(true, { sex: selectedSex, stageIndex });
-    }
   };
 
   const handleToggleBurstMode = () => {
@@ -404,21 +392,20 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
     if (!burstMode) {
       // Activando / Reactivando Modo Rápido:
-      // Si existe plantilla en memoria tras pausar y el formulario quedó limpio (o parcial),
-      // restaura automáticamente lockedSex y lockedStageIndex; si no había plantilla previa,
-      // exige selectedSex y selectedStageIndex completos.
-      const hasFormSelection = selectedSex !== null && selectedStageIndex !== null;
+      // Si existe plantilla guardada en memoria tras pausar, restaura automáticamente
+      // Sexo + Etapa fijados antes de la pausa; si no había plantilla previa, toma los del formulario.
       const hasStoredLock = lockedSex !== null && lockedStageIndex !== null;
+      const hasFormSelection = selectedSex !== null && selectedStageIndex !== null;
 
-      const targetSex = hasFormSelection
-        ? selectedSex
-        : hasStoredLock
-          ? lockedSex
+      const targetSex = hasStoredLock
+        ? lockedSex
+        : hasFormSelection
+          ? selectedSex
           : null;
-      const targetStageIndex = hasFormSelection
-        ? selectedStageIndex
-        : hasStoredLock
-          ? lockedStageIndex
+      const targetStageIndex = hasStoredLock
+        ? lockedStageIndex
+        : hasFormSelection
+          ? selectedStageIndex
           : null;
 
       if (targetSex === null || targetStageIndex === null) {
@@ -436,7 +423,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       window.setTimeout(() => focusRfidFieldSafely(), 40);
     } else {
       // Pausando Modo Rápido para atender una excepción:
-      // Conserva lockedSex y lockedStageIndex intactos en memoria.
+      // Conserva lockedSex y lockedStageIndex intactos en memoria y desbloquea Sexo/Categoría.
       setValidationMessage('');
       onSetBurstMode(false);
     }
@@ -492,56 +479,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
     }
   };
 
-  const triggerDownload = (blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000);
-  };
-
-  const handleExportPdf = async () => {
-    if (animals.length === 0) return;
-    setIsGeneratingPdf(true);
-    setPdfError('');
-    try {
-      const result = await generateInventoryReportPdf(session, animals);
-      setGeneratedPdf(result);
-      triggerDownload(result.blob, result.filename);
-    } catch (err) {
-      console.error(err);
-      setPdfError('Ocurrió un error al generar el PDF de inventario.');
-    } finally {
-      setIsGeneratingPdf(false);
-    }
-  };
-
-  const handleSharePdf = async () => {
-    if (!generatedPdf) return;
-    const file = new File([generatedPdf.blob], generatedPdf.filename, {
-      type: 'application/pdf',
-    });
-    if (
-      typeof navigator !== 'undefined' &&
-      'canShare' in navigator &&
-      navigator.canShare({ files: [file] })
-    ) {
-      try {
-        await navigator.share({
-          title: `Inventario de Rebaño - ${session.farmName}`,
-          text: `Informe de inventario (${session.farmName} · ${formatDateDisplay(session.date)})`,
-          files: [file],
-        });
-      } catch {
-        // Usuario canceló compartir
-      }
-    } else {
-      triggerDownload(generatedPdf.blob, generatedPdf.filename);
-    }
-  };
+  const isFormLockedByBurst = burstMode && !editingId;
 
   const showObservationsAndManualSave = !burstMode || editingId !== null;
   const isManualFormReady =
@@ -628,17 +566,14 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
               <button
                 type="button"
-                disabled={animals.length === 0 || isGeneratingPdf}
-                onClick={handleExportPdf}
-                aria-label="Exportar PDF"
-                title="Exportar PDF"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#146C43] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#115937] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+                onClick={onGoToReport}
+                aria-label="Finalizar Inventario e Ir a Cierre"
+                title="Finalizar Inventario e Ir a Cierre"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#146C43] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#115937] whitespace-nowrap shrink-0"
               >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">
-                  {isGeneratingPdf ? 'PDF...' : 'Exportar PDF'}
-                </span>
-                <span className="sm:hidden">{isGeneratingPdf ? '...' : 'PDF'}</span>
+                <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">Finalizar / Ir a Cierre →</span>
+                <span className="sm:hidden">Cierre →</span>
               </button>
             </div>
           </div>
@@ -672,44 +607,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
       </header>
 
       <main className="mx-auto max-w-6xl space-y-4 px-3 pt-3 sm:px-6 sm:pt-5">
-        {/* Feedback de PDF descargado */}
-        {pdfError && (
-          <div
-            role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-red-700"
-          >
-            {pdfError}
-          </div>
-        )}
-
-        {generatedPdf && (
-          <div className="flex flex-col gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-[#146C43]" aria-hidden="true" />
-              <span className="font-mono-tabular text-xs font-bold text-emerald-950">
-                PDF listo: {generatedPdf.filename}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => triggerDownload(generatedPdf.blob, generatedPdf.filename)}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-emerald-300 bg-white px-3 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-100"
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Descargar
-              </button>
-              <button
-                type="button"
-                onClick={handleSharePdf}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-stone-900 px-3 py-1.5 text-xs font-bold text-white hover:bg-stone-800"
-              >
-                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Compartir
-              </button>
-            </div>
-          </div>
-        )}
 
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
           {/* PANEL DE CAPTURA DE INVENTARIO */}
@@ -949,7 +846,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             <div className="mt-3.5 space-y-2 border-t border-stone-100 pt-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold tracking-wide text-stone-600 uppercase">
-                  2. Sexo
+                  2. Sexo {isFormLockedByBurst ? '(Fijado)' : ''}
                 </span>
                 {selectedSex && (
                   <span className="text-xs font-bold text-[#146C43]">
@@ -961,12 +858,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
+                  disabled={isFormLockedByBurst}
                   onClick={() => handleSelectSex('hembra')}
                   aria-pressed={selectedSex === 'hembra'}
-                  className={`flex min-h-[54px] items-center justify-center gap-2 rounded-xl border-2 text-base font-extrabold transition active:scale-[0.98] ${
+                  className={`flex min-h-[54px] items-center justify-center gap-2 rounded-xl border-2 text-base font-extrabold transition active:scale-[0.98] disabled:cursor-not-allowed ${
                     selectedSex === 'hembra'
                       ? 'border-[#146C43] bg-[#146C43] text-white shadow-xs'
-                      : 'border-emerald-700/30 bg-emerald-50/50 text-emerald-950 hover:bg-emerald-100/70'
+                      : isFormLockedByBurst
+                        ? 'border-stone-200 bg-stone-100 text-stone-400 opacity-60'
+                        : 'border-emerald-700/30 bg-emerald-50/50 text-emerald-950 hover:bg-emerald-100/70'
                   }`}
                 >
                   {selectedSex === 'hembra' && (
@@ -977,12 +877,15 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
 
                 <button
                   type="button"
+                  disabled={isFormLockedByBurst}
                   onClick={() => handleSelectSex('macho')}
                   aria-pressed={selectedSex === 'macho'}
-                  className={`flex min-h-[54px] items-center justify-center gap-2 rounded-xl border-2 text-base font-extrabold transition active:scale-[0.98] ${
+                  className={`flex min-h-[54px] items-center justify-center gap-2 rounded-xl border-2 text-base font-extrabold transition active:scale-[0.98] disabled:cursor-not-allowed ${
                     selectedSex === 'macho'
                       ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
-                      : 'border-stone-300 bg-stone-50 text-stone-900 hover:bg-stone-100'
+                      : isFormLockedByBurst
+                        ? 'border-stone-200 bg-stone-100 text-stone-400 opacity-60'
+                        : 'border-stone-300 bg-stone-50 text-stone-900 hover:bg-stone-100'
                   }`}
                 >
                   {selectedSex === 'macho' && (
@@ -997,7 +900,8 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
             <div className="mt-3.5 space-y-2 border-t border-stone-100 pt-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold tracking-wide text-stone-600 uppercase">
-                  3. Etapa Etaria ({session.species === 'bufalino' ? 'Bufalino' : 'Bovino'})
+                  3. Etapa Etaria ({session.species === 'bufalino' ? 'Bufalino' : 'Bovino'}){' '}
+                  {isFormLockedByBurst ? '· Fijada' : ''}
                 </span>
                 {activeStageLabel && (
                   <span className="text-xs font-bold text-[#146C43]">
@@ -1018,14 +922,17 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                       <button
                         key={`${selectedSex}-${opt.stageIndex}`}
                         type="button"
+                        disabled={isFormLockedByBurst}
                         onClick={() => handleSelectStage(opt.stageIndex)}
                         aria-pressed={selected}
-                        className={`flex min-h-[56px] items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2 text-center text-sm font-bold transition active:scale-[0.98] ${
+                        className={`flex min-h-[56px] items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2 text-center text-sm font-bold transition active:scale-[0.98] disabled:cursor-not-allowed ${
                           selected
                             ? selectedSex === 'hembra'
                               ? 'border-[#146C43] bg-[#146C43] text-white shadow-xs'
                               : 'border-stone-900 bg-stone-900 text-white shadow-xs'
-                            : 'border-stone-200 bg-stone-50 text-stone-900 hover:bg-stone-100'
+                            : isFormLockedByBurst
+                              ? 'border-stone-200 bg-stone-100 text-stone-400 opacity-60'
+                              : 'border-stone-200 bg-stone-50 text-stone-900 hover:bg-stone-100'
                         }`}
                       >
                         {selected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
@@ -1139,7 +1046,7 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                         </button>
                         <button
                           type="button"
-                          onClick={() => onDeleteAnimal(animal.id)}
+                          onClick={() => setPendingDeleteAnimal(animal)}
                           aria-label={`Eliminar ${idLabel}`}
                           className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-stone-400 hover:bg-red-50 hover:text-red-600"
                         >
@@ -1220,7 +1127,6 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
                   setDuplicateAlert(null);
                   setValidationMessage('');
                   setLastSavedLabel('');
-                  setGeneratedPdf(null);
                   setResetModalOpen(false);
                 }}
                 className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-700 px-4 py-2.5 text-sm font-bold text-white hover:bg-red-800"
@@ -1232,6 +1138,42 @@ export const InventoryScreen: React.FC<InventoryScreenProps> = ({
           </div>
         </div>
       )}
+
+      <ConfirmDeleteAnimalModal
+        isOpen={pendingDeleteAnimal !== null}
+        moduleLabel="Jornada de Inventario"
+        animalIdLabel={
+          pendingDeleteAnimal
+            ? formatAnimalIdUI(pendingDeleteAnimal.idType, pendingDeleteAnimal.idValue)
+            : ''
+        }
+        animalSummary={
+          pendingDeleteAnimal
+            ? `${getStageLabel(
+                session.species,
+                pendingDeleteAnimal.sex,
+                pendingDeleteAnimal.stageIndex
+              )}${pendingDeleteAnimal.note ? ` · ${pendingDeleteAnimal.note}` : ''}`
+            : ''
+        }
+        onCancel={() => setPendingDeleteAnimal(null)}
+        onConfirm={() => {
+          if (pendingDeleteAnimal) {
+            onDeleteAnimal(pendingDeleteAnimal.id);
+            if (editingId === pendingDeleteAnimal.id) {
+              setEditingId(null);
+              setIdType(null);
+              setIdValue('');
+              setNote('');
+              if (!burstMode) {
+                setSelectedSex(null);
+                setSelectedStageIndex(null);
+              }
+            }
+          }
+          setPendingDeleteAnimal(null);
+        }}
+      />
     </div>
   );
 };

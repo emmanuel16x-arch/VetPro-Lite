@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ClipboardList,
+  Droplets,
   Link2,
   Lock,
   Scale,
@@ -16,18 +17,22 @@ interface ActivitySelectorScreenProps {
   session: SessionInfo;
   palpationCount: number;
   inventoryCount: number;
+  weightCount: number;
   onEditSessionSetup: () => void;
   onSelectPalpation: () => void;
   onSelectInventory: () => void;
+  onSelectWeight: () => void;
 }
 
 export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
   session,
   palpationCount,
   inventoryCount,
+  weightCount,
   onEditSessionSetup,
   onSelectPalpation,
   onSelectInventory,
+  onSelectWeight,
 }) => {
   const speciesLabel = session.species === 'bufalino' ? 'Bufalino' : 'Bovino';
 
@@ -95,9 +100,9 @@ export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
           </div>
         </section>
 
-        {/* Grid de 4 Tarjetas Tácticas */}
+        {/* Grid de 5 Tarjetas Tácticas */}
         <section aria-label="Módulos de trabajo en campo">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {/* 1. Jornada de Palpación (Activo · V1) */}
             <button
               type="button"
@@ -172,7 +177,44 @@ export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
               </div>
             </button>
 
-            {/* 3. Jornada de Pesaje de Leche (Próximamente · V3) */}
+            {/* 3. Jornada de Pesaje Corporal (Activo · V2) */}
+            <button
+              type="button"
+              onClick={onSelectWeight}
+              className="group flex min-h-[176px] flex-col justify-between rounded-2xl border-2 border-stone-200 bg-white p-5 text-left transition hover:border-[#146C43] hover:bg-emerald-50/20 active:scale-[0.99]"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#146C43]">
+                    <Scale className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-bold text-[#146C43] whitespace-nowrap">
+                    Activo · V2
+                  </span>
+                </div>
+
+                <h2 className="font-display mt-4 text-lg font-bold text-stone-900">
+                  3. Jornada de Pesaje Corporal
+                </h2>
+                <p className="mt-1 text-sm leading-relaxed text-stone-600">
+                  Pesaje en romana por chip o arete, salto automático al peso, Modo Fijo por sexo y PDF con rangos.
+                </p>
+              </div>
+
+              <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3">
+                <span className="font-mono-tabular text-xs font-semibold text-stone-700">
+                  {weightCount > 0
+                    ? `${weightCount} ${weightCount === 1 ? 'pesado' : 'pesados'}`
+                    : 'Listo para pesar'}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#146C43] group-hover:translate-x-0.5 transition-transform">
+                  Entrar
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </span>
+              </div>
+            </button>
+
+            {/* 4. Jornada de Pesaje de Leche (Próximamente · V3) */}
             <button
               type="button"
               disabled
@@ -182,7 +224,7 @@ export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
               <div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-500">
-                    <Scale className="h-5 w-5" aria-hidden="true" />
+                    <Droplets className="h-5 w-5" aria-hidden="true" />
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-600 whitespace-nowrap">
                     <Lock className="h-3 w-3" aria-hidden="true" />
@@ -191,7 +233,7 @@ export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
                 </div>
 
                 <h2 className="font-display mt-4 text-lg font-bold text-stone-700">
-                  3. Jornada de Pesaje de Leche
+                  4. Jornada de Pesaje de Leche
                 </h2>
                 <p className="mt-1 text-sm leading-relaxed text-stone-500">
                   Producción AM/PM/Total, días en lactancia y promedios por lote.
@@ -203,7 +245,7 @@ export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
               </div>
             </button>
 
-            {/* 4. Identificación de Crías / Madre-Hijo (Próximamente · V3) */}
+            {/* 5. Identificación de Crías / Madre-Hijo (Próximamente · V3) */}
             <button
               type="button"
               disabled
@@ -222,7 +264,7 @@ export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
                 </div>
 
                 <h2 className="font-display mt-4 text-lg font-bold text-stone-700">
-                  4. Identificación de Crías / Madre-Hijo
+                  5. Identificación de Crías / Madre-Hijo
                 </h2>
                 <p className="mt-1 text-sm leading-relaxed text-stone-500">
                   Emparejamiento RFID Madre + Cría, nacimiento, sexo y peso.
