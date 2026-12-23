@@ -8,6 +8,7 @@ import {
   getNextCalfSnNumber,
   getNextMotherSnNumber,
   hasRegisteredMotherChip,
+  sortCalfRecords,
 } from './calfLogic';
 import { CALF_STORAGE_KEY, clearCalfState, loadCalfState, saveCalfState } from './calfStorage';
 
@@ -68,6 +69,28 @@ test('hasRegisteredMotherChip allows twins while ignoring S/N mothers and suppor
   assert.equal(getCalfSexSpeciesLabel('Macho', 'bovino', true), 'Becerros');
   assert.equal(getCalfSexSpeciesLabel('Hembra', 'bufalino'), 'Bucerra');
   assert.equal(getCalfSexSpeciesLabel('Macho', 'bufalino', true), 'Bucerros');
+});
+
+test('sortCalfRecords supports pass, mother_chip_asc, and calf_chip_asc with S/N last', () => {
+  const records: CalfRecord[] = [
+    makePair('p1', '100', '10', 'Hembra'),
+    makePair('p2', '1', '200', 'Macho', { motherIsNoId: true }),
+    makePair('p3', '2', '1', 'Hembra', { calfIsNoId: true }),
+    makePair('p4', '10', '2', 'Macho'),
+  ];
+
+  assert.deepEqual(
+    sortCalfRecords(records, 'pass').map((r) => r.id),
+    ['p1', 'p2', 'p3', 'p4']
+  );
+  assert.deepEqual(
+    sortCalfRecords(records, 'mother_chip_asc').map((r) => r.id),
+    ['p3', 'p4', 'p1', 'p2']
+  );
+  assert.deepEqual(
+    sortCalfRecords(records, 'calf_chip_asc').map((r) => r.id),
+    ['p4', 'p1', 'p2', 'p3']
+  );
 });
 
 test('calfStorage uses isolated vetpro_lite_calf_session_v3 without touching the other 4 keys', () => {

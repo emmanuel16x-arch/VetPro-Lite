@@ -1,12 +1,15 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
-import type { InventoryRecord } from '../types/inventory';
+import type {
+  InventoryExportSortOrder,
+  InventoryRecord,
+} from '../types/inventory';
 import type { ModuleClosureData, SessionInfo } from '../types/vet';
 import {
   calculateInventoryStatistics,
   getStageLabel,
-  sortInventoryForReport,
+  sortInventoryRecords,
 } from './inventoryLogic';
 import { getProcessedLogos } from './logoProcessor';
 import { formatAnimalIdPDF, formatDateDisplay } from './vetLogic';
@@ -30,10 +33,11 @@ function sanitizeFilenamePart(text: string): string {
 export async function generateInventoryReportPdf(
   session: SessionInfo,
   animals: InventoryRecord[],
-  closure?: ModuleClosureData
+  closure?: ModuleClosureData,
+  sortOrder: InventoryExportSortOrder = 'chip_asc'
 ): Promise<GeneratedInventoryPdfResult> {
   const stats = calculateInventoryStatistics(animals, session.species);
-  const sortedAnimals = sortInventoryForReport(animals);
+  const sortedAnimals = sortInventoryRecords(animals, sortOrder);
   const { headerPng, watermarkPng } = await getProcessedLogos();
 
   const doc = new jsPDF({
@@ -185,6 +189,134 @@ export async function generateInventoryReportPdf(
 
   cursorY += kpiH + 6;
 
+  // =========================================================================
+  // GRÁFICAS VECTORIALES DIRECTAS EN JSPDF (SEXO Y CATEGORÍAS ETARIAS)
+  // =========================================================================
+  const chartBoxH = 52;
+  const chartGap = 4;
+  const chartW = (contentWidth - chartGap) / 2;
+
+  // Gráfica 1: Proporción Hembras vs. Machos
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(218, 224, 218);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(margin, cursorY, chartW, chartBoxH, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(20, 108, 67);
+  doc.text('GRÁFICA 1 · PROPORCIÓN POR SEXO', margin + 3.5, cursorY + 6);
+
+  const stackX = margin + 3.5;
+  const stackY = cursorY + 11.5;
+  const stackW = chartW - 7;
+  const stackH = 8;
+
+  doc.setFillColor(238, 242, 239);
+  doc.roundedRect(stackX, stackY, stackW, stackH, 1.5, 1.5, 'F');
+  if (stats.total > 0) {
+    const fW = (stats.femalePct / 100) * stackW;
+    const mW = stackW - fW;
+    if (fW > 0) {
+      doc.setFillColor(20, 108, 67);
+      doc.rect(stackX, stackY, fW, stackH, 'F');
+    }
+    if (mW > 0) {
+      doc.setFillColor(30, 41, 59);
+      doc.rect(stackX + fW, stackY, mW, stackH, 'F');
+    }
+  }
+
+  // Barras individuales Hembras vs. Machos
+  const maxSexCount = Math.max(stats.femaleCount, stats.maleCount, 1);
+  const fBarY = cursorY + 25.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.6);
+  doc.setTextColor(20, 108, 67);
+  doc.text(`Hembras: ${stats.femaleCount} (${stats.femalePct.toFixed(1)}%)`, stackX, fBarY);
+  doc.setFillColor(240, 244, 241);
+  doc.roundedRect(stackX, fBarY + 1.8, stackW, 4.5, 1, 1, 'F');
+  if (stats.femaleCount > 0) {
+    doc.setFillColor(20, 108, 67);
+    doc.roundedRect(
+      stackX,
+      fBarY + 1.8,
+      Math.max(3, (stats.femaleCount / maxSexCount) * stackW),
+      4.5,
+      1,
+      1,
+      'F'
+    );
+  }
+
+  const mBarY = cursorY + 37.5;
+  doc.setTextColor(30, 41, 59);
+  doc.text(`Machos: ${stats.maleCount} (${stats.malePct.toFixed(1)}%)`, stackX, mBarY);
+  doc.setFillColor(240, 244, 241);
+  doc.roundedRect(stackX, mBarY + 1.8, stackW, 4.5, 1, 1, 'F');
+  if (stats.maleCount > 0) {
+    doc.setFillColor(30, 41, 59);
+    doc.roundedRect(
+      stackX,
+      mBarY + 1.8,
+      Math.max(3, (stats.maleCount / maxSexCount) * stackW),
+      4.5,
+      1,
+      1,
+      'F'
+    );
+  }
+
+  // Gráfica 2: Distribución por Categoría Etaria
+  const c2X = margin + chartW + chartGap;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(218, 224, 218);
+  doc.roundedRect(c2X, cursorY, chartW, chartBoxH, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(20, 108, 67);
+  doc.text('GRÁFICA 2 · DISTRIBUCIÓN POR CATEGORÍA', c2X + 3.5, cursorY + 6);
+
+  const maxCatCount = Math.max(...stats.byCategory.map((c) => c.count), 1);
+  const catLabelW = 20;
+  const catValueW = 16;
+  const catBarX = c2X + 3.5 + catLabelW;
+  const catBarMaxW = chartW - 7 - catLabelW - catValueW;
+  let catY = cursorY + 11.5;
+
+  for (const cat of stats.byCategory) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.8);
+    doc.setTextColor(45, 55, 50);
+    doc.text(cat.label, c2X + 3.5, catY + 2.6);
+
+    doc.setFillColor(240, 244, 241);
+    doc.roundedRect(catBarX, catY, catBarMaxW, 3.2, 0.8, 0.8, 'F');
+    if (cat.count > 0) {
+      const fillW = Math.max(2.2, (cat.count / maxCatCount) * catBarMaxW);
+      if (cat.sex === 'hembra') {
+        doc.setFillColor(20, 108, 67);
+      } else {
+        doc.setFillColor(30, 41, 59);
+      }
+      doc.roundedRect(catBarX, catY, fillW, 3.2, 0.8, 0.8, 'F');
+    }
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.7);
+    doc.setTextColor(32, 42, 37);
+    doc.text(
+      `${cat.count} (${cat.pct.toFixed(0)}%)`,
+      c2X + chartW - 3.5,
+      catY + 2.6,
+      { align: 'right' }
+    );
+    catY += 4.9;
+  }
+
+  cursorY += chartBoxH + 6;
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(20, 108, 67);
@@ -283,10 +415,16 @@ export async function generateInventoryReportPdf(
     cursorY = 18;
   }
 
+  const sortLabel =
+    sortOrder === 'pass' ? 'Orden de registro' : 'Chip (Ascendente)';
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(20, 108, 67);
-  doc.text(`LISTADO DETALLADO DE ANIMALES (${sortedAnimals.length})`, margin, cursorY);
+  doc.text(
+    `LISTADO DETALLADO DE ANIMALES (${sortedAnimals.length}) · ${sortLabel}`,
+    margin,
+    cursorY
+  );
   cursorY += 2.5;
 
   if (sortedAnimals.length > 0) {

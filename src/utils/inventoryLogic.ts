@@ -1,5 +1,6 @@
 import type {
   InventoryCategoryStat,
+  InventoryExportSortOrder,
   InventoryRecord,
   InventorySex,
   InventoryStageIndex,
@@ -147,13 +148,26 @@ export function sortInventoryForReport(animals: InventoryRecord[]): InventoryRec
       return safeA - safeB;
     }
     if (a.idValue !== b.idValue) {
-      return a.idValue.localeCompare(b.idValue, 'es', { numeric: true });
+      return a.idValue.localeCompare(b.idValue, undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
     }
     if (a.idType !== b.idType) {
       return a.idType === 'chip' ? -1 : 1;
     }
     return a.createdAt - b.createdAt;
   });
+}
+
+export function sortInventoryRecords(
+  animals: InventoryRecord[],
+  order: InventoryExportSortOrder = 'chip_asc'
+): InventoryRecord[] {
+  if (order === 'pass') {
+    return [...animals].sort((a, b) => a.createdAt - b.createdAt);
+  }
+  return sortInventoryForReport(animals);
 }
 
 export function calculateInventoryStatistics(

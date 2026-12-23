@@ -19,8 +19,11 @@ import {
   Syringe,
   Trash2,
 } from 'lucide-react';
-import type { CalfSessionState } from '../types/calf';
-import type { InventorySessionState } from '../types/inventory';
+import type { CalfExportSortOrder, CalfSessionState } from '../types/calf';
+import type {
+  InventoryExportSortOrder,
+  InventorySessionState,
+} from '../types/inventory';
 import type { MilkExportSortOrder, MilkSessionState } from '../types/milk';
 import type {
   ModuleClosureData,
@@ -278,9 +281,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
   // Recommendation builder state
   const [recText, setRecText] = useState('');
 
-  // Pesaje & Leche sort order options
+  // Sort order options for PDF exports
+  const [inventorySortOrder, setInventorySortOrder] =
+    useState<InventoryExportSortOrder>('chip_asc');
   const [weightSortOrder, setWeightSortOrder] = useState<WeightExportSortOrder>('pass');
   const [milkSortOrder, setMilkSortOrder] = useState<MilkExportSortOrder>('pass');
+  const [calfSortOrder, setCalfSortOrder] = useState<CalfExportSortOrder>('pass');
 
   // PDF generation state
   const [isGenerating, setIsGenerating] = useState(false);
@@ -351,7 +357,8 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
         result = await generateInventoryReportPdf(
           session,
           inventoryState.animals,
-          activeClosure
+          activeClosure,
+          inventorySortOrder
         );
       } else if (activeModule === 'pesaje') {
         result = await generateWeightReportPdf(
@@ -371,7 +378,8 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
         result = await generateCalfReportPdf(
           session,
           calfState.records,
-          activeClosure
+          activeClosure,
+          calfSortOrder
         );
       } else {
         result = await generateVeterinaryReportPdf(state);
@@ -635,7 +643,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
         )}
 
         {activeModule === 'inventario' && (
-          <section className="rounded-2xl border border-stone-200 bg-white p-5">
+          <section className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
               <div className="flex items-center gap-2.5">
                 <ClipboardList className="h-5 w-5 text-[#146C43]" aria-hidden="true" />
@@ -660,7 +668,33 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {/* Barra proporcional visual Hembras vs. Machos */}
+            <div className="rounded-xl border border-stone-200 bg-stone-50/50 p-3.5">
+              <div className="mb-2 flex items-center justify-between text-xs font-bold">
+                <span className="text-[#146C43]">
+                  Hembras: {inventoryStats.femaleCount} ({inventoryStats.femalePct.toFixed(1)}%)
+                </span>
+                <span className="text-slate-800">
+                  Machos: {inventoryStats.maleCount} ({inventoryStats.malePct.toFixed(1)}%)
+                </span>
+              </div>
+              <div className="flex h-3 w-full overflow-hidden rounded-full bg-stone-200">
+                {inventoryStats.total > 0 && (
+                  <>
+                    <div
+                      className="h-full bg-[#146C43] transition-all"
+                      style={{ width: `${inventoryStats.femalePct}%` }}
+                    />
+                    <div
+                      className="h-full bg-slate-800 transition-all"
+                      style={{ width: `${inventoryStats.malePct}%` }}
+                    />
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {inventoryStats.byCategory.map((cat) => (
                 <div
                   key={`${cat.sex}-${cat.stageIndex}`}
@@ -670,7 +704,15 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-950">
                     {cat.count}
                   </p>
-                  <p className="font-mono-tabular text-xs text-stone-500">
+                  <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-200">
+                    <div
+                      className={`h-full rounded-full ${
+                        cat.sex === 'hembra' ? 'bg-[#146C43]' : 'bg-slate-800'
+                      }`}
+                      style={{ width: `${Math.min(100, cat.pct)}%` }}
+                    />
+                  </div>
+                  <p className="font-mono-tabular mt-1 text-xs text-stone-500">
                     {cat.pct.toFixed(1)}%
                   </p>
                 </div>
@@ -746,19 +788,26 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                 <h3 className="text-xs font-bold tracking-wide text-stone-700 uppercase">
                   Comparativa por Sexo
                 </h3>
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-2.5 space-y-2.5">
                   {weightStats.resumenPorSexo.map((row) => (
-                    <div
-                      key={row.sex}
-                      className="flex items-center justify-between text-xs"
-                    >
-                      <span className="font-bold text-stone-900">
-                        {row.sex} ({row.count} · {row.pct.toFixed(1)}%)
-                      </span>
-                      <span className="font-mono-tabular text-stone-700">
-                        {row.totalKg.toFixed(1)} kg · Prom{' '}
-                        {row.count > 0 ? `${row.avgKg.toFixed(1)} kg` : '—'}
-                      </span>
+                    <div key={row.sex} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-stone-900">
+                          {row.sex} ({row.count} · {row.pct.toFixed(1)}%)
+                        </span>
+                        <span className="font-mono-tabular text-stone-700">
+                          {row.totalKg.toFixed(1)} kg · Prom{' '}
+                          {row.count > 0 ? `${row.avgKg.toFixed(1)} kg` : '—'}
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-stone-100">
+                        <div
+                          className={`h-full rounded-full ${
+                            row.sex === 'Hembra' ? 'bg-[#146C43]' : 'bg-slate-800'
+                          }`}
+                          style={{ width: `${Math.min(100, row.pct)}%` }}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -768,16 +817,21 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                 <h3 className="text-xs font-bold tracking-wide text-stone-700 uppercase">
                   Distribución por Rangos de Peso
                 </h3>
-                <div className="mt-2.5 space-y-2">
+                <div className="mt-2.5 space-y-2.5">
                   {weightStats.distribucionPorRangos.map((bucket) => (
-                    <div
-                      key={bucket.key}
-                      className="flex items-center justify-between text-xs"
-                    >
-                      <span className="font-semibold text-stone-800">{bucket.label}</span>
-                      <span className="font-mono-tabular font-bold text-stone-900">
-                        {bucket.count} ({bucket.pct.toFixed(1)}%)
-                      </span>
+                    <div key={bucket.key} className="space-y-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-stone-800">{bucket.label}</span>
+                        <span className="font-mono-tabular font-bold text-stone-900">
+                          {bucket.count} ({bucket.pct.toFixed(1)}%)
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-stone-100">
+                        <div
+                          className="h-full rounded-full bg-[#146C43]"
+                          style={{ width: `${Math.min(100, bucket.pct)}%` }}
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1188,6 +1242,40 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
 
         {/* 4. Botón Principal de Generación PDF */}
         <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+          {activeModule === 'inventario' && (
+            <div className="mb-4 flex flex-col gap-2.5 border-b border-stone-100 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <span className="text-xs font-bold tracking-wide text-stone-700 uppercase">
+                Orden del listado en el PDF
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setInventorySortOrder('chip_asc')}
+                  aria-pressed={inventorySortOrder === 'chip_asc'}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    inventorySortOrder === 'chip_asc'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Chip (Ascendente)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInventorySortOrder('pass')}
+                  aria-pressed={inventorySortOrder === 'pass'}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    inventorySortOrder === 'pass'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Orden de registro
+                </button>
+              </div>
+            </div>
+          )}
+
           {activeModule === 'pesaje' && (
             <div className="mb-4 flex flex-col gap-2.5 border-b border-stone-100 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <span className="text-xs font-bold tracking-wide text-stone-700 uppercase">
@@ -1268,6 +1356,52 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
             </div>
           )}
 
+          {activeModule === 'crias' && (
+            <div className="mb-4 flex flex-col gap-2.5 border-b border-stone-100 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <span className="text-xs font-bold tracking-wide text-stone-700 uppercase">
+                Orden del listado en el PDF
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCalfSortOrder('pass')}
+                  aria-pressed={calfSortOrder === 'pass'}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    calfSortOrder === 'pass'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Orden de registro
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCalfSortOrder('mother_chip_asc')}
+                  aria-pressed={calfSortOrder === 'mother_chip_asc'}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    calfSortOrder === 'mother_chip_asc'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Chip Madre (Asc.)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCalfSortOrder('calf_chip_asc')}
+                  aria-pressed={calfSortOrder === 'calf_chip_asc'}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    calfSortOrder === 'calf_chip_asc'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Chip Cría (Asc.)
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-display text-lg font-bold text-stone-900">
@@ -1277,12 +1411,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                 {activeModule === 'palpacion'
                   ? 'Página 1: Resumen ejecutivo y gráficas · Página 2+: Listados ascendentes, baja CC, tratamientos, recomendaciones y firma.'
                   : activeModule === 'inventario'
-                    ? 'Incluye resumen por sexo y categoría etaria, listado detallado, tratamientos, recomendaciones, observaciones y firma.'
+                    ? 'Incluye KPIs, gráficas por sexo y categoría etaria, listado detallado, tratamientos, recomendaciones, observaciones y firma.'
                     : activeModule === 'leche'
                       ? 'Incluye KPIs diarios, gráficas AM vs. PM y Top 5, tabla consolidada por animal, cierre veterinario y firma.'
                       : activeModule === 'crias'
                         ? 'Incluye KPIs Madre-Hijo, gráfico proporcional de sexos, tabla de pares, cierre veterinario y firma.'
-                        : 'Incluye KPIs de peso, comparativa por sexo, rangos de peso, listado detallado, cierre veterinario y firma.'}
+                        : 'Incluye KPIs de peso, gráficas por sexo y rangos de peso, listado detallado, cierre veterinario y firma.'}
               </p>
             </div>
 
@@ -1290,9 +1424,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
               type="button"
               disabled={isGenerating}
               onClick={handleGeneratePdf}
-              className="flex min-h-[54px] items-center justify-center gap-2.5 rounded-xl bg-[#146C43] px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-[#115937] disabled:opacity-60 whitespace-nowrap shrink-0"
+              className="flex min-h-[54px] items-center justify-center gap-2.5 rounded-xl bg-[#146C43] px-4 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#115937] disabled:opacity-60 sm:px-6 sm:text-base sm:whitespace-nowrap shrink-0"
             >
-              <Download className="h-5 w-5" aria-hidden="true" />
+              <Download className="h-5 w-5 shrink-0" aria-hidden="true" />
               <span>
                 {isGenerating ? 'Generando PDF...' : 'Generar y Descargar Informe PDF'}
               </span>

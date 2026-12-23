@@ -1,4 +1,9 @@
-import type { CalfRecord, CalfSex, CalfStatistics } from '../types/calf';
+import type {
+  CalfExportSortOrder,
+  CalfRecord,
+  CalfSex,
+  CalfStatistics,
+} from '../types/calf';
 import type { IdType, Species } from '../types/vet';
 
 export function normalizeCalfChipKey(chipId: string): string {
@@ -144,4 +149,75 @@ export function calculateCalfStatistics(records: CalfRecord[]): CalfStatistics {
     uniqueMothers: motherCounts.size,
     twinsCount,
   };
+}
+
+function compareCalfIdSides(
+  aChip: string,
+  aIsManual: boolean,
+  aIsNoId: boolean,
+  bChip: string,
+  bIsManual: boolean,
+  bIsNoId: boolean
+): number {
+  if (aIsNoId !== bIsNoId) return aIsNoId ? 1 : -1;
+  const cmp = aChip.localeCompare(bChip, undefined, {
+    numeric: true,
+    sensitivity: 'base',
+  });
+  if (cmp !== 0) return cmp;
+  if (aIsManual !== bIsManual) return aIsManual ? 1 : -1;
+  return 0;
+}
+
+export function sortCalfRecords(
+  records: CalfRecord[],
+  order: CalfExportSortOrder = 'pass'
+): CalfRecord[] {
+  if (order === 'pass') {
+    return [...records];
+  }
+
+  return [...records].sort((a, b) => {
+    if (order === 'mother_chip_asc') {
+      const primary = compareCalfIdSides(
+        a.motherChipId,
+        a.motherIsManual,
+        a.motherIsNoId,
+        b.motherChipId,
+        b.motherIsManual,
+        b.motherIsNoId
+      );
+      if (primary !== 0) return primary;
+      const secondary = compareCalfIdSides(
+        a.calfChipId,
+        a.calfIsManual,
+        a.calfIsNoId,
+        b.calfChipId,
+        b.calfIsManual,
+        b.calfIsNoId
+      );
+      if (secondary !== 0) return secondary;
+    } else {
+      const primary = compareCalfIdSides(
+        a.calfChipId,
+        a.calfIsManual,
+        a.calfIsNoId,
+        b.calfChipId,
+        b.calfIsManual,
+        b.calfIsNoId
+      );
+      if (primary !== 0) return primary;
+      const secondary = compareCalfIdSides(
+        a.motherChipId,
+        a.motherIsManual,
+        a.motherIsNoId,
+        b.motherChipId,
+        b.motherIsManual,
+        b.motherIsNoId
+      );
+      if (secondary !== 0) return secondary;
+    }
+
+    return a.timestamp.localeCompare(b.timestamp);
+  });
 }

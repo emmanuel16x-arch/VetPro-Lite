@@ -11,6 +11,7 @@ import {
   inferSexAndStageFromLegacyCategory,
   refreshInventoryLabelsForSpecies,
   sortInventoryForReport,
+  sortInventoryRecords,
 } from './inventoryLogic';
 import {
   INVENTORY_STORAGE_KEY,
@@ -133,6 +134,18 @@ test('sortInventoryForReport sorts numeric IDs ascending and places S/N at end',
   assert.deepEqual(
     sorted.map((a) => `${a.idType}:${a.idValue}`),
     ['manual:42', 'chip:000500', 'sn:1', 'sn:2']
+  );
+
+  const byChipAsc = sortInventoryRecords(animals, 'chip_asc');
+  assert.deepEqual(
+    byChipAsc.map((a) => a.id),
+    ['3', '2', '4', '1']
+  );
+
+  const byPass = sortInventoryRecords(animals, 'pass');
+  assert.deepEqual(
+    byPass.map((a) => a.id),
+    ['1', '2', '3', '4']
   );
 });
 

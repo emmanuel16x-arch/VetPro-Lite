@@ -45,3 +45,5 @@ export interface InventoryStatistics {
   malePct: number;
   byCategory: InventoryCategoryStat[];
 }
+
+export type InventoryExportSortOrder = 'pass' | 'chip_asc';

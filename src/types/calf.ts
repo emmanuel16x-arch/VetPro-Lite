@@ -31,3 +31,5 @@ export interface CalfStatistics {
   uniqueMothers: number;
   twinsCount: number;
 }
+
+export type CalfExportSortOrder = 'pass' | 'mother_chip_asc' | 'calf_chip_asc';

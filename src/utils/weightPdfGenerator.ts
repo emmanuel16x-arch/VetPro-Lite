@@ -196,7 +196,153 @@ export async function generateWeightReportPdf(
     stats.totalCabezas > 0 ? `${stats.pesoMaxKg.toFixed(1)} kg` : '—'
   );
 
-  cursorY += kpiH + 7;
+  cursorY += kpiH + 6;
+
+  // =========================================================================
+  // GRÁFICAS VECTORIALES DIRECTAS EN JSPDF (SEXO Y RANGOS DE PESO)
+  // =========================================================================
+  const chartBoxH = 44;
+  const chartGap = 4;
+  const chartW = (contentWidth - chartGap) / 2;
+
+  // Gráfica 1: Promedio y Participación por Sexo
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(218, 224, 218);
+  doc.setLineWidth(0.3);
+  doc.roundedRect(margin, cursorY, chartW, chartBoxH, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(20, 108, 67);
+  doc.text('GRÁFICA 1 · PESO PROMEDIO POR SEXO', margin + 3.5, cursorY + 6);
+
+  const hembraSummary = stats.resumenPorSexo.find((r) => r.sex === 'Hembra');
+  const machoSummary = stats.resumenPorSexo.find((r) => r.sex === 'Macho');
+  const maxAvgSexKg = Math.max(
+    hembraSummary?.avgKg ?? 0,
+    machoSummary?.avgKg ?? 0,
+    1
+  );
+  const c1BarX = margin + 3.5;
+  const c1BarMaxW = chartW - 7;
+
+  const hY = cursorY + 12.5;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(20, 108, 67);
+  doc.text(
+    `Hembras (${hembraSummary?.count ?? 0}): Prom ${hembraSummary && hembraSummary.count > 0 ? `${hembraSummary.avgKg.toFixed(1)} kg` : '—'}`,
+    c1BarX,
+    hY
+  );
+  doc.setFillColor(240, 244, 241);
+  doc.roundedRect(c1BarX, hY + 1.8, c1BarMaxW, 5.5, 1.1, 1.1, 'F');
+  if (hembraSummary && hembraSummary.avgKg > 0) {
+    doc.setFillColor(20, 108, 67);
+    doc.roundedRect(
+      c1BarX,
+      hY + 1.8,
+      Math.max(4, (hembraSummary.avgKg / maxAvgSexKg) * c1BarMaxW),
+      5.5,
+      1.1,
+      1.1,
+      'F'
+    );
+  }
+
+  const mY = cursorY + 26;
+  doc.setTextColor(30, 41, 59);
+  doc.text(
+    `Machos (${machoSummary?.count ?? 0}): Prom ${machoSummary && machoSummary.count > 0 ? `${machoSummary.avgKg.toFixed(1)} kg` : '—'}`,
+    c1BarX,
+    mY
+  );
+  doc.setFillColor(240, 244, 241);
+  doc.roundedRect(c1BarX, mY + 1.8, c1BarMaxW, 5.5, 1.1, 1.1, 'F');
+  if (machoSummary && machoSummary.avgKg > 0) {
+    doc.setFillColor(30, 41, 59);
+    doc.roundedRect(
+      c1BarX,
+      mY + 1.8,
+      Math.max(4, (machoSummary.avgKg / maxAvgSexKg) * c1BarMaxW),
+      5.5,
+      1.1,
+      1.1,
+      'F'
+    );
+  }
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.1);
+  doc.setTextColor(85, 95, 90);
+  doc.text(
+    `Volumen: H ${(hembraSummary?.totalKg ?? 0).toFixed(0)} kg · M ${(machoSummary?.totalKg ?? 0).toFixed(0)} kg`,
+    c1BarX,
+    cursorY + chartBoxH - 3.8
+  );
+
+  // Gráfica 2: Distribución por Rangos de Peso
+  const c2X = margin + chartW + chartGap;
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(218, 224, 218);
+  doc.roundedRect(c2X, cursorY, chartW, chartBoxH, 2, 2, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(20, 108, 67);
+  doc.text('GRÁFICA 2 · RANGOS DE PESO', c2X + 3.5, cursorY + 6);
+
+  const maxRangeCount = Math.max(
+    ...stats.distribucionPorRangos.map((b) => b.count),
+    1
+  );
+  const rangeLabelW = 21;
+  const rangeValueW = 16;
+  const rangeBarX = c2X + 3.5 + rangeLabelW;
+  const rangeBarMaxW = chartW - 7 - rangeLabelW - rangeValueW;
+  let rangeY = cursorY + 12.5;
+  const rangeColors: Array<[number, number, number]> = [
+    [217, 119, 6],
+    [15, 118, 110],
+    [20, 108, 67],
+    [30, 41, 59],
+  ];
+
+  stats.distribucionPorRangos.forEach((bucket, idx) => {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.1);
+    doc.setTextColor(45, 55, 50);
+    doc.text(bucket.label, c2X + 3.5, rangeY + 3.2);
+
+    doc.setFillColor(240, 244, 241);
+    doc.roundedRect(rangeBarX, rangeY, rangeBarMaxW, 4.5, 1, 1, 'F');
+    if (bucket.count > 0) {
+      const [r, g, b] = rangeColors[idx] ?? [20, 108, 67];
+      doc.setFillColor(r, g, b);
+      doc.roundedRect(
+        rangeBarX,
+        rangeY,
+        Math.max(2.5, (bucket.count / maxRangeCount) * rangeBarMaxW),
+        4.5,
+        1,
+        1,
+        'F'
+      );
+    }
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.setTextColor(32, 42, 37);
+    doc.text(
+      `${bucket.count} (${bucket.pct.toFixed(0)}%)`,
+      c2X + chartW - 3.5,
+      rangeY + 3.2,
+      { align: 'right' }
+    );
+    rangeY += 7.4;
+  });
+
+  cursorY += chartBoxH + 6;
 
   // =========================================================================
   // TABLA COMPARATIVA POR SEXO

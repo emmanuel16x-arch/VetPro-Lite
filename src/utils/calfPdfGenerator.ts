@@ -1,12 +1,13 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
-import type { CalfRecord } from '../types/calf';
+import type { CalfExportSortOrder, CalfRecord } from '../types/calf';
 import type { ModuleClosureData, SessionInfo } from '../types/vet';
 import {
   calculateCalfStatistics,
   formatCalfSideIdPDF,
   getCalfSexSpeciesLabel,
+  sortCalfRecords,
 } from './calfLogic';
 import { getProcessedLogos } from './logoProcessor';
 import { formatDateDisplay } from './vetLogic';
@@ -30,9 +31,11 @@ function sanitizeFilenamePart(text: string): string {
 export async function generateCalfReportPdf(
   session: SessionInfo,
   records: CalfRecord[],
-  closure?: ModuleClosureData
+  closure?: ModuleClosureData,
+  sortOrder: CalfExportSortOrder = 'pass'
 ): Promise<GeneratedCalfPdfResult> {
   const stats = calculateCalfStatistics(records);
+  const sortedRecords = sortCalfRecords(records, sortOrder);
   const { headerPng, watermarkPng } = await getProcessedLogos();
 
   const doc = new jsPDF({
@@ -271,18 +274,29 @@ export async function generateCalfReportPdf(
     cursorY = 18;
   }
 
+  const sortLabel =
+    sortOrder === 'mother_chip_asc'
+      ? 'Chip Madre (Ascendente)'
+      : sortOrder === 'calf_chip_asc'
+        ? 'Chip Cría (Ascendente)'
+        : 'Orden de registro';
+
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(20, 108, 67);
-  doc.text(`LISTADO DE PARES MADRE-HIJO (${records.length})`, margin, cursorY);
+  doc.text(
+    `LISTADO DE PARES MADRE-HIJO (${sortedRecords.length}) · ${sortLabel}`,
+    margin,
+    cursorY
+  );
   cursorY += 2.5;
 
-  if (records.length > 0) {
+  if (sortedRecords.length > 0) {
     autoTable(doc, {
       startY: cursorY,
       margin: { left: margin, right: margin, top: 14, bottom: 20 },
       head: [['N°', 'Chip / Arete Madre', 'Chip / Arete Cría', 'Sexo Cría', 'Observación']],
-      body: records.map((rec, idx) => [
+      body: sortedRecords.map((rec, idx) => [
         String(idx + 1),
         formatCalfSideIdPDF(rec.motherChipId, rec.motherIsManual, rec.motherIsNoId),
         formatCalfSideIdPDF(rec.calfChipId, rec.calfIsManual, rec.calfIsNoId),
