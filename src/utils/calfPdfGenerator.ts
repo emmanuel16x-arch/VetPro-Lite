@@ -1,6 +1,5 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
 import type { CalfExportSortOrder, CalfRecord } from '../types/calf';
 import type { ModuleClosureData, SessionInfo } from '../types/vet';
 import {
@@ -10,22 +9,18 @@ import {
   sortCalfRecords,
 } from './calfLogic';
 import { getProcessedLogos } from './logoProcessor';
+import {
+  drawPdfMainHeader,
+  drawPdfSignatureBlock,
+  drawPdfWatermarkOnPage,
+  finalizePdfPagesChrome,
+  sanitizePdfFilenamePart,
+} from './pdfTheme';
 import { formatDateDisplay } from './vetLogic';
 
 export interface GeneratedCalfPdfResult {
   blob: Blob;
   filename: string;
-}
-
-function sanitizeFilenamePart(text: string): string {
-  return (
-    text
-      .trim()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9_-]+/g, '_')
-      .replace(/^_+|_+$/g, '') || 'Jornada'
-  );
 }
 
 export async function generateCalfReportPdf(
@@ -52,46 +47,25 @@ export async function generateCalfReportPdf(
   const watermarkedPages = new Set<number>();
 
   const drawWatermark = (pageNum: number) => {
-    if (watermarkedPages.has(pageNum)) return;
-    watermarkedPages.add(pageNum);
-
-    const wmSize = 118;
-    const wmX = (pageWidth - wmSize) / 2;
-    const wmY = (pageHeight - wmSize) / 2;
-    doc.addImage(watermarkPng, 'PNG', wmX, wmY, wmSize, wmSize);
+    drawPdfWatermarkOnPage(doc, {
+      pageNum,
+      watermarkPng,
+      watermarkedPages,
+      pageWidth,
+      pageHeight,
+    });
   };
 
   // =========================================================================
   // ENCABEZADO Y DATOS DE LA JORNADA
   // =========================================================================
   drawWatermark(1);
-  doc.addImage(headerPng, 'PNG', margin, 12, 23, 23);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14.5);
-  doc.setTextColor(17, 24, 21);
-  doc.text(DOCTOR_INFO.fullName, margin + 27, 17.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(45, 58, 52);
-  doc.text(DOCTOR_INFO.title, margin + 27, 22.5);
-
-  doc.setFontSize(8.5);
-  doc.setTextColor(75, 85, 80);
-  doc.text(DOCTOR_INFO.credentials, margin + 27, 27.2);
-  doc.text(`Tel / WhatsApp: ${DOCTOR_INFO.phone}`, margin + 27, 31.6);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9.5);
-  doc.setTextColor(20, 108, 67);
-  doc.text('IDENTIFICACIÓN DE CRÍAS (MADRE-HIJO)', pageWidth - margin, 22.5, {
-    align: 'right',
+  drawPdfMainHeader(doc, {
+    headerPng,
+    reportTitle: 'IDENTIFICACIÓN DE CRÍAS (MADRE-HIJO)',
+    margin,
+    pageWidth,
   });
-
-  doc.setDrawColor(20, 108, 67);
-  doc.setLineWidth(0.5);
-  doc.line(margin, 38, pageWidth - margin, 38);
 
   // Caja de datos del lote
   let cursorY = 42;
@@ -452,51 +426,25 @@ export async function generateCalfReportPdf(
     cursorY += 6;
   }
 
-  // Firma al final
-  if (cursorY > pageHeight - 44) {
-    doc.addPage();
-    drawWatermark(doc.getNumberOfPages());
-    cursorY = 24;
-  } else {
-    cursorY = Math.max(cursorY + 6, pageHeight - 48);
-  }
+  // Firma al final y chrome uniforme en todas las páginas
+  drawPdfSignatureBlock(doc, {
+    cursorY,
+    pageWidth,
+    pageHeight,
+    onAddPageWatermark: drawWatermark,
+  });
 
-  const sigCenterX = pageWidth / 2;
-  if (SIGNATURE_BASE64 && SIGNATURE_BASE64.trim().length > 0) {
-    doc.addImage(SIGNATURE_BASE64, 'PNG', sigCenterX - 24, cursorY - 16, 48, 15);
-  }
-
-  doc.setDrawColor(45, 58, 52);
-  doc.setLineWidth(0.4);
-  doc.line(sigCenterX - 36, cursorY, sigCenterX + 36, cursorY);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 21);
-  doc.text(DOCTOR_INFO.fullName, sigCenterX, cursorY + 5.2, { align: 'center' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(65, 78, 72);
-  doc.text(DOCTOR_INFO.title, sigCenterX, cursorY + 9.5, { align: 'center' });
-  doc.text(DOCTOR_INFO.credentials, sigCenterX, cursorY + 13.8, { align: 'center' });
-
-  // Pie de página en todas las páginas
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    drawWatermark(p);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(100, 108, 104);
-    doc.text('Generado con VetPro Lite — MV. Emmanuel Rivera', margin, pageHeight - 8);
-    doc.text(`Pág. ${p} de ${totalPages}`, pageWidth - margin, pageHeight - 8, {
-      align: 'right',
-    });
-  }
+  finalizePdfPagesChrome(doc, {
+    session,
+    watermarkPng,
+    watermarkedPages,
+    margin,
+    pageWidth,
+    pageHeight,
+  });
 
   const dateForFilename = formatDateDisplay(session.date).replace(/\//g, '-');
-  const filename = `Crias_Madre_Hijo_${sanitizeFilenamePart(session.farmName)}_${dateForFilename}.pdf`;
+  const filename = `Crias_Madre_Hijo_${sanitizePdfFilenamePart(session.farmName)}_${dateForFilename}.pdf`;
   const blob = doc.output('blob');
 
   return { blob, filename };

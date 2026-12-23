@@ -1,6 +1,5 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
 import type {
   MilkEntry,
   MilkExportSortOrder,
@@ -8,27 +7,24 @@ import type {
 import type { ModuleClosureData, SessionInfo } from '../types/vet';
 import { getProcessedLogos } from './logoProcessor';
 import {
+  calculateMilkAlerts,
   calculateMilkStatistics,
   consolidateMilkRecords,
   formatMilkIdPDF,
   sortConsolidatedMilkRows,
 } from './milkLogic';
+import {
+  drawPdfMainHeader,
+  drawPdfSignatureBlock,
+  drawPdfWatermarkOnPage,
+  finalizePdfPagesChrome,
+  sanitizePdfFilenamePart,
+} from './pdfTheme';
 import { formatDateDisplay } from './vetLogic';
 
 export interface GeneratedMilkPdfResult {
   blob: Blob;
   filename: string;
-}
-
-function sanitizeFilenamePart(text: string): string {
-  return (
-    text
-      .trim()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9_-]+/g, '_')
-      .replace(/^_+|_+$/g, '') || 'Jornada'
-  );
 }
 
 export async function generateMilkReportPdf(
@@ -39,6 +35,7 @@ export async function generateMilkReportPdf(
 ): Promise<GeneratedMilkPdfResult> {
   const consolidated = consolidateMilkRecords(entries);
   const stats = calculateMilkStatistics(consolidated);
+  const alerts = calculateMilkAlerts(consolidated, stats);
   const sortedRows = sortConsolidatedMilkRows(consolidated, sortOrder);
   const { headerPng, watermarkPng } = await getProcessedLogos();
 
@@ -56,46 +53,25 @@ export async function generateMilkReportPdf(
   const watermarkedPages = new Set<number>();
 
   const drawWatermark = (pageNum: number) => {
-    if (watermarkedPages.has(pageNum)) return;
-    watermarkedPages.add(pageNum);
-
-    const wmSize = 118;
-    const wmX = (pageWidth - wmSize) / 2;
-    const wmY = (pageHeight - wmSize) / 2;
-    doc.addImage(watermarkPng, 'PNG', wmX, wmY, wmSize, wmSize);
+    drawPdfWatermarkOnPage(doc, {
+      pageNum,
+      watermarkPng,
+      watermarkedPages,
+      pageWidth,
+      pageHeight,
+    });
   };
 
   // =========================================================================
   // ENCABEZADO Y DATOS DE LA JORNADA
   // =========================================================================
   drawWatermark(1);
-  doc.addImage(headerPng, 'PNG', margin, 12, 23, 23);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14.5);
-  doc.setTextColor(17, 24, 21);
-  doc.text(DOCTOR_INFO.fullName, margin + 27, 17.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(45, 58, 52);
-  doc.text(DOCTOR_INFO.title, margin + 27, 22.5);
-
-  doc.setFontSize(8.5);
-  doc.setTextColor(75, 85, 80);
-  doc.text(DOCTOR_INFO.credentials, margin + 27, 27.2);
-  doc.text(`Tel / WhatsApp: ${DOCTOR_INFO.phone}`, margin + 27, 31.6);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(20, 108, 67);
-  doc.text('INFORME DE PESAJE DE LECHE', pageWidth - margin, 22.5, {
-    align: 'right',
+  drawPdfMainHeader(doc, {
+    headerPng,
+    reportTitle: 'INFORME DE PESAJE DE LECHE',
+    margin,
+    pageWidth,
   });
-
-  doc.setDrawColor(20, 108, 67);
-  doc.setLineWidth(0.5);
-  doc.line(margin, 38, pageWidth - margin, 38);
 
   // Caja de datos del lote
   let cursorY = 42;
@@ -130,7 +106,11 @@ export async function generateMilkReportPdf(
   doc.text(speciesLabel, col2X + 35, cursorY + 6);
   doc.text(formatDateDisplay(session.date), col2X + 35, cursorY + 12.5);
   doc.text(
-    sortOrder === 'total_desc' ? 'Mayor a menor prod.' : 'Orden de registro',
+    sortOrder === 'total_desc'
+      ? 'Mayor a menor prod.'
+      : sortOrder === 'chip_asc'
+        ? 'Chip (Ascendente)'
+        : 'Orden de registro',
     col2X + 35,
     cursorY + 19
   );
@@ -341,7 +321,137 @@ export async function generateMilkReportPdf(
   }
 
   void c1BarMaxW;
-  cursorY += chartBoxH + 8;
+  cursorY += chartBoxH + 6;
+
+  // =========================================================================
+  // ALERTAS DE PRODUCCIÓN Y TURNOS INCOMPLETOS
+  // =========================================================================
+  if (stats.totalAnimals > 0) {
+    const alertBoxH = 38;
+    const alertGap = 4;
+    const alertW = (contentWidth - alertGap) / 2;
+
+    // Izquierda: Turnos incompletos (Solo AM / Solo PM)
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(246, 210, 185);
+    doc.setLineWidth(0.3);
+    doc.roundedRect(margin, cursorY, alertW, alertBoxH, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(180, 83, 9);
+    doc.text(
+      `TURNOS INCOMPLETOS (${alerts.missingShiftRows.length})`,
+      margin + 3.5,
+      cursorY + 5.8
+    );
+    doc.setDrawColor(248, 229, 215);
+    doc.line(margin + 3.5, cursorY + 8, margin + alertW - 3.5, cursorY + 8);
+
+    if (alerts.missingShiftRows.length === 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(20, 108, 67);
+      doc.text(
+        'Sin faltantes: todo el lote tiene ambos turnos (AM+PM).',
+        margin + 3.5,
+        cursorY + 15
+      );
+    } else {
+      const shownMissing = alerts.missingShiftRows.slice(0, 4);
+      shownMissing.forEach((row, idx) => {
+        const ry = cursorY + 13 + idx * 5.3;
+        const missingTag = row.amKg === null ? 'Solo PM' : 'Solo AM';
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.4);
+        doc.setTextColor(24, 30, 27);
+        doc.text(formatMilkIdPDF(row).slice(0, 14), margin + 3.5, ry);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(180, 83, 9);
+        doc.text(missingTag, margin + alertW * 0.56, ry);
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(32, 42, 37);
+        doc.text(`${row.totalKg.toFixed(1)} kg`, margin + alertW - 3.5, ry, {
+          align: 'right',
+        });
+      });
+      if (alerts.missingShiftRows.length > 4) {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7);
+        doc.setTextColor(110, 118, 113);
+        doc.text(
+          `+ ${alerts.missingShiftRows.length - 4} más con un solo turno en la tabla`,
+          margin + 3.5,
+          cursorY + alertBoxH - 3
+        );
+      }
+    }
+
+    // Derecha: Baja producción relativa (< 60% promedio del lote)
+    const a2X = margin + alertW + alertGap;
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(218, 224, 218);
+    doc.roundedRect(a2X, cursorY, alertW, alertBoxH, 2, 2, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(30, 41, 59);
+    doc.text(
+      `BAJA PRODUCCIÓN (< ${alerts.lowThresholdKg.toFixed(1)} KG)`,
+      a2X + 3.5,
+      cursorY + 5.8
+    );
+    doc.setDrawColor(235, 238, 235);
+    doc.line(a2X + 3.5, cursorY + 8, a2X + alertW - 3.5, cursorY + 8);
+
+    if (alerts.lowProductionRows.length === 0) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.setTextColor(20, 108, 67);
+      doc.text(
+        'Producción homogénea: ningún animal bajo el umbral.',
+        a2X + 3.5,
+        cursorY + 15
+      );
+    } else {
+      const shownLow = alerts.lowProductionRows.slice(0, 4);
+      shownLow.forEach((row, idx) => {
+        const ry = cursorY + 13 + idx * 5.3;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.4);
+        doc.setTextColor(24, 30, 27);
+        doc.text(formatMilkIdPDF(row).slice(0, 14), a2X + 3.5, ry);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setTextColor(100, 108, 104);
+        doc.text(
+          row.amKg !== null && row.pmKg !== null ? 'AM+PM' : '1 turno',
+          a2X + alertW * 0.54,
+          ry
+        );
+
+        doc.setFont('helvetica', 'bold');
+        doc.setTextColor(180, 83, 9);
+        doc.text(`${row.totalKg.toFixed(1)} kg`, a2X + alertW - 3.5, ry, {
+          align: 'right',
+        });
+      });
+      if (alerts.lowProductionRows.length > 4) {
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7);
+        doc.setTextColor(110, 118, 113);
+        doc.text(
+          `+ ${alerts.lowProductionRows.length - 4} animales más bajo umbral`,
+          a2X + 3.5,
+          cursorY + alertBoxH - 3
+        );
+      }
+    }
+
+    cursorY += alertBoxH + 7;
+  }
 
   // =========================================================================
   // TABLA CONSOLIDADA DETALLADA POR CHIP / ANIMAL
@@ -521,51 +631,25 @@ export async function generateMilkReportPdf(
     cursorY += 6;
   }
 
-  // Firma al final
-  if (cursorY > pageHeight - 44) {
-    doc.addPage();
-    drawWatermark(doc.getNumberOfPages());
-    cursorY = 24;
-  } else {
-    cursorY = Math.max(cursorY + 6, pageHeight - 48);
-  }
+  // Firma al final y chrome uniforme en todas las páginas
+  drawPdfSignatureBlock(doc, {
+    cursorY,
+    pageWidth,
+    pageHeight,
+    onAddPageWatermark: drawWatermark,
+  });
 
-  const sigCenterX = pageWidth / 2;
-  if (SIGNATURE_BASE64 && SIGNATURE_BASE64.trim().length > 0) {
-    doc.addImage(SIGNATURE_BASE64, 'PNG', sigCenterX - 24, cursorY - 16, 48, 15);
-  }
-
-  doc.setDrawColor(45, 58, 52);
-  doc.setLineWidth(0.4);
-  doc.line(sigCenterX - 36, cursorY, sigCenterX + 36, cursorY);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 21);
-  doc.text(DOCTOR_INFO.fullName, sigCenterX, cursorY + 5.2, { align: 'center' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(65, 78, 72);
-  doc.text(DOCTOR_INFO.title, sigCenterX, cursorY + 9.5, { align: 'center' });
-  doc.text(DOCTOR_INFO.credentials, sigCenterX, cursorY + 13.8, { align: 'center' });
-
-  // Pie de página en todas las páginas
-  const totalPages = doc.getNumberOfPages();
-  for (let p = 1; p <= totalPages; p++) {
-    doc.setPage(p);
-    drawWatermark(p);
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(100, 108, 104);
-    doc.text('Generado con VetPro Lite — MV. Emmanuel Rivera', margin, pageHeight - 8);
-    doc.text(`Pág. ${p} de ${totalPages}`, pageWidth - margin, pageHeight - 8, {
-      align: 'right',
-    });
-  }
+  finalizePdfPagesChrome(doc, {
+    session,
+    watermarkPng,
+    watermarkedPages,
+    margin,
+    pageWidth,
+    pageHeight,
+  });
 
   const dateForFilename = formatDateDisplay(session.date).replace(/\//g, '-');
-  const filename = `Pesaje_Leche_${sanitizeFilenamePart(session.farmName)}_${dateForFilename}.pdf`;
+  const filename = `Pesaje_Leche_${sanitizePdfFilenamePart(session.farmName)}_${dateForFilename}.pdf`;
   const blob = doc.output('blob');
 
   return { blob, filename };

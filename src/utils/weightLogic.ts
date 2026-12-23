@@ -162,3 +162,34 @@ export function sortWeightRecords(
   }
   return [...records].sort((a, b) => a.timestamp - b.timestamp);
 }
+
+export function calculateWeightExtremes(
+  records: WeightRecord[],
+  limit = 5
+): {
+  topHeavy: WeightRecord[];
+  bottomLight: WeightRecord[];
+} {
+  if (records.length === 0) {
+    return { topHeavy: [], bottomLight: [] };
+  }
+  const byDesc = [...records].sort((a, b) => {
+    if (b.weightKg !== a.weightKg) return b.weightKg - a.weightKg;
+    return a.timestamp - b.timestamp;
+  });
+
+  const topCount =
+    records.length <= limit ? Math.ceil(records.length / 2) : limit;
+  const topHeavy = byDesc.slice(0, topCount);
+  const topIds = new Set(topHeavy.map((r) => r.id));
+
+  const bottomLight = [...records]
+    .filter((r) => !topIds.has(r.id))
+    .sort((a, b) => {
+      if (a.weightKg !== b.weightKg) return a.weightKg - b.weightKg;
+      return a.timestamp - b.timestamp;
+    })
+    .slice(0, limit);
+
+  return { topHeavy, bottomLight };
+}

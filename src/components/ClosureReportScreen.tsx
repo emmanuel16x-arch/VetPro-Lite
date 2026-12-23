@@ -1361,7 +1361,19 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                       : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
                   }`}
                 >
-                  Mayor a menor producción total
+                  Mayor a menor producción
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMilkSortOrder('chip_asc')}
+                  aria-pressed={milkSortOrder === 'chip_asc'}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    milkSortOrder === 'chip_asc'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Chip (Ascendente)
                 </button>
               </div>
             </div>

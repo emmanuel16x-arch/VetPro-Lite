@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { WeightRecord } from '../types/weight';
 import {
+  calculateWeightExtremes,
   calculateWeightStatistics,
   findDuplicateWeightRecord,
   formatWeightRecordIdPDF,
@@ -91,6 +92,36 @@ test('weight sorting, SN increment, duplicate check, and kg parsing work accurat
   assert.equal(parseWeightKgInput('385,5'), 385.5);
   assert.equal(parseWeightKgInput('0'), null);
   assert.equal(parseWeightKgInput('abc'), null);
+
+  const extremes = calculateWeightExtremes(mixedChips, 5);
+  assert.deepEqual(
+    extremes.topHeavy.map((r) => r.id),
+    ['sn2', 'sn1', 'c10']
+  );
+  assert.deepEqual(
+    extremes.bottomLight.map((r) => r.id),
+    ['c2', 'c100']
+  );
+
+  const eightHead: WeightRecord[] = [
+    { id: 'w1', chipId: '1', isManual: false, isNoId: false, sex: 'Macho', weightKg: 510, timestamp: 1 },
+    { id: 'w2', chipId: '2', isManual: false, isNoId: false, sex: 'Macho', weightKg: 490, timestamp: 2 },
+    { id: 'w3', chipId: '3', isManual: false, isNoId: false, sex: 'Macho', weightKg: 460, timestamp: 3 },
+    { id: 'w4', chipId: '4', isManual: false, isNoId: false, sex: 'Macho', weightKg: 440, timestamp: 4 },
+    { id: 'w5', chipId: '5', isManual: false, isNoId: false, sex: 'Hembra', weightKg: 420, timestamp: 5 },
+    { id: 'w6', chipId: '6', isManual: false, isNoId: false, sex: 'Hembra', weightKg: 310, timestamp: 6 },
+    { id: 'w7', chipId: '7', isManual: false, isNoId: false, sex: 'Hembra', weightKg: 230, timestamp: 7 },
+    { id: 'w8', chipId: '8', isManual: false, isNoId: false, sex: 'Hembra', weightKg: 195, timestamp: 8 },
+  ];
+  const eightExtremes = calculateWeightExtremes(eightHead, 5);
+  assert.deepEqual(
+    eightExtremes.topHeavy.map((r) => r.id),
+    ['w1', 'w2', 'w3', 'w4', 'w5']
+  );
+  assert.deepEqual(
+    eightExtremes.bottomLight.map((r) => r.id),
+    ['w8', 'w7', 'w6']
+  );
 });
 
 test('weight storage stays strictly isolated from V1 Palpación and V2 Inventario', () => {

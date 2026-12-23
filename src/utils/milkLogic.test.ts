@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { MilkEntry } from '../types/milk';
 import {
+  calculateMilkAlerts,
   calculateMilkStatistics,
   consolidateMilkRecords,
   findShiftMilkEntry,
@@ -89,6 +90,17 @@ test('calculateMilkStatistics computes accurate totals, averages, extremes, and 
   assert.equal(stats.animalsWithBothShifts, 1);
   assert.equal(stats.animalsOnlyAm, 1);
   assert.equal(stats.animalsOnlyPm, 1);
+
+  const alerts = calculateMilkAlerts(rows, stats);
+  assert.deepEqual(
+    alerts.missingShiftRows.map((r) => r.chipId),
+    ['100002', '100003']
+  );
+  assert.equal(alerts.lowThresholdKg, 5.6);
+  assert.deepEqual(
+    alerts.lowProductionRows.map((r) => r.chipId),
+    ['100003']
+  );
 });
 
 test('upsertMilkEntry updates existing same-shift chipId while keeping S/N and opposite shift separate', () => {
@@ -110,6 +122,18 @@ test('upsertMilkEntry updates existing same-shift chipId while keeping S/N and o
   const sorted = sortConsolidatedMilkRows(consolidateMilkRecords(entries), 'total_desc');
   assert.equal(sorted[0].chipId, '264754');
   assert.equal(sorted[0].totalKg, 13.5);
+
+  const mixedRows = consolidateMilkRecords([
+    makeEntry('a', '100', 'AM', 6.0),
+    makeEntry('b', '1', 'AM', 4.0, { isNoId: true }),
+    makeEntry('c', '2', 'AM', 8.0, { isManual: true }),
+    makeEntry('d', '10', 'PM', 5.0),
+  ]);
+  const sortedByChip = sortConsolidatedMilkRows(mixedRows, 'chip_asc');
+  assert.deepEqual(
+    sortedByChip.map((r) => `${r.isNoId ? 'SN-' : ''}${r.chipId}`),
+    ['2', '10', '100', 'SN-1']
+  );
 });
 
 test('milkStorage uses isolated vetpro_lite_milk_session_v3 key without touching V1/V2 keys', () => {

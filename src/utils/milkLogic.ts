@@ -258,6 +258,30 @@ export function calculateMilkStatistics(rows: ConsolidatedMilkRow[]): MilkStatis
   };
 }
 
+export function calculateMilkAlerts(
+  rows: ConsolidatedMilkRow[],
+  stats: MilkStatistics
+): {
+  missingShiftRows: ConsolidatedMilkRow[];
+  lowProductionRows: ConsolidatedMilkRow[];
+  lowThresholdKg: number;
+} {
+  const missingShiftRows = rows.filter((r) => r.amKg === null || r.pmKg === null);
+  const lowThresholdKg = stats.totalAnimals > 0 ? round1(stats.avgTotalKg * 0.6) : 0;
+  const lowProductionRows =
+    stats.totalAnimals >= 2 && lowThresholdKg > 0
+      ? rows
+          .filter((r) => r.totalKg < lowThresholdKg)
+          .sort((a, b) => a.totalKg - b.totalKg)
+      : [];
+
+  return {
+    missingShiftRows,
+    lowProductionRows,
+    lowThresholdKg,
+  };
+}
+
 export function sortConsolidatedMilkRows(
   rows: ConsolidatedMilkRow[],
   order: MilkExportSortOrder
@@ -265,6 +289,17 @@ export function sortConsolidatedMilkRows(
   if (order === 'total_desc') {
     return [...rows].sort((a, b) => {
       if (b.totalKg !== a.totalKg) return b.totalKg - a.totalKg;
+      return a.firstTimestamp.localeCompare(b.firstTimestamp);
+    });
+  }
+  if (order === 'chip_asc') {
+    return [...rows].sort((a, b) => {
+      if (a.isNoId !== b.isNoId) return a.isNoId ? 1 : -1;
+      const cmp = a.chipId.localeCompare(b.chipId, undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      if (cmp !== 0) return cmp;
       return a.firstTimestamp.localeCompare(b.firstTimestamp);
     });
   }

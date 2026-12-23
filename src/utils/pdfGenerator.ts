@@ -1,9 +1,15 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { DOCTOR_INFO, SIGNATURE_BASE64 } from '../constants/doctorAssets';
 import type { VetSessionState } from '../types/vet';
 import { renderBarChartToDataUrl, renderPieChartToDataUrl } from './chartRenderer';
 import { getProcessedLogos } from './logoProcessor';
+import {
+  drawPdfMainHeader,
+  drawPdfSignatureBlock,
+  drawPdfWatermarkOnPage,
+  finalizePdfPagesChrome,
+  sanitizePdfFilenamePart,
+} from './pdfTheme';
 import {
   LOW_CC_THRESHOLD,
   calculateSessionStatistics,
@@ -16,15 +22,6 @@ import {
 export interface GeneratedPdfResult {
   blob: Blob;
   filename: string;
-}
-
-function sanitizeFilenamePart(text: string): string {
-  return text
-    .trim()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .replace(/^_+|_+$/g, '') || 'Jornada';
 }
 
 export async function generateVeterinaryReportPdf(
@@ -48,71 +45,25 @@ export async function generateVeterinaryReportPdf(
   const watermarkedPages = new Set<number>();
 
   const drawPageWatermarkAndChrome = (pageNum: number) => {
-    if (watermarkedPages.has(pageNum)) return;
-    watermarkedPages.add(pageNum);
-
-    const wmSize = 118;
-    const wmX = (pageWidth - wmSize) / 2;
-    const wmY = (pageHeight - wmSize) / 2;
-    doc.addImage(watermarkPng, 'PNG', wmX, wmY, wmSize, wmSize);
-
-    // Guiño discreto en esquina superior derecha de cada página adicional
-    if (pageNum > 1) {
-      doc.setFont('helvetica', 'italic');
-      doc.setFontSize(7.5);
-      doc.setTextColor(120, 125, 122);
-      doc.text(DOCTOR_INFO.systemStamp, pageWidth - margin, 10, { align: 'right' });
-
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(8);
-      doc.text(
-        `${session.farmName} · ${formatDateDisplay(session.date)} · Pág. ${pageNum}`,
-        margin,
-        10
-      );
-    }
+    drawPdfWatermarkOnPage(doc, {
+      pageNum,
+      watermarkPng,
+      watermarkedPages,
+      pageWidth,
+      pageHeight,
+    });
   };
 
   // =========================================================================
   // PÁGINA 1 — RESUMEN EJECUTIVO Y GRÁFICAS (Para el propietario)
   // =========================================================================
   drawPageWatermarkAndChrome(1);
-
-  // 1. Membrete Editorial
-  doc.addImage(headerPng, 'PNG', margin, 12, 23, 23);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(14.5);
-  doc.setTextColor(17, 24, 21);
-  doc.text(DOCTOR_INFO.fullName, margin + 27, 17.5);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(9.5);
-  doc.setTextColor(45, 58, 52);
-  doc.text(DOCTOR_INFO.title, margin + 27, 22.5);
-
-  doc.setFontSize(8.5);
-  doc.setTextColor(75, 85, 80);
-  doc.text(DOCTOR_INFO.credentials, margin + 27, 27.2);
-  doc.text(`Tel / WhatsApp: ${DOCTOR_INFO.phone}`, margin + 27, 31.6);
-
-  // Sello discreto en esquina superior derecha
-  doc.setFont('helvetica', 'italic');
-  doc.setFontSize(8);
-  doc.setTextColor(115, 125, 120);
-  doc.text(DOCTOR_INFO.systemStamp, pageWidth - margin, 15, { align: 'right' });
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(20, 108, 67);
-  doc.text('INFORME DE DIAGNÓSTICO REPRODUCTIVO', pageWidth - margin, 22.5, {
-    align: 'right',
+  drawPdfMainHeader(doc, {
+    headerPng,
+    reportTitle: 'INFORME DE DIAGNÓSTICO REPRODUCTIVO',
+    margin,
+    pageWidth,
   });
-
-  // Línea separadora bajo membrete
-  doc.setDrawColor(20, 108, 67);
-  doc.setLineWidth(0.5);
-  doc.line(margin, 38, pageWidth - margin, 38);
 
   // 2. Caja de Datos de la Jornada
   let cursorY = 42;
@@ -650,41 +601,26 @@ export async function generateVeterinaryReportPdf(
     page2Y += 6;
   }
 
-  // 7. Bloque de Cierre y Firma (con espacio reservado para SIGNATURE_BASE64)
-  if (page2Y > pageHeight - 46) {
-    doc.addPage();
-    drawPageWatermarkAndChrome(doc.getNumberOfPages());
-    page2Y = 24;
-  } else {
-    page2Y = Math.max(page2Y + 8, pageHeight - 48);
-  }
+  // 7. Bloque de Cierre y Firma unificado
+  drawPdfSignatureBlock(doc, {
+    cursorY: page2Y,
+    pageWidth,
+    pageHeight,
+    onAddPageWatermark: drawPageWatermarkAndChrome,
+  });
 
-  const sigCenterX = pageWidth / 2;
-
-  if (SIGNATURE_BASE64 && SIGNATURE_BASE64.trim().length > 0) {
-    doc.addImage(SIGNATURE_BASE64, 'PNG', sigCenterX - 24, page2Y - 16, 48, 15);
-  }
-
-  doc.setDrawColor(45, 58, 52);
-  doc.setLineWidth(0.4);
-  doc.line(sigCenterX - 36, page2Y, sigCenterX + 36, page2Y);
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.setTextColor(17, 24, 21);
-  doc.text(DOCTOR_INFO.fullName, sigCenterX, page2Y + 5.2, { align: 'center' });
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(65, 78, 72);
-  doc.text(DOCTOR_INFO.title, sigCenterX, page2Y + 9.5, { align: 'center' });
-  doc.text(DOCTOR_INFO.credentials, sigCenterX, page2Y + 13.8, { align: 'center' });
-  doc.text(`Tel / WhatsApp: ${DOCTOR_INFO.phone}`, sigCenterX, page2Y + 18.1, {
-    align: 'center',
+  // Encabezado continuo (pág. 2+) y pie de página uniforme en todas las páginas
+  finalizePdfPagesChrome(doc, {
+    session,
+    watermarkPng,
+    watermarkedPages,
+    margin,
+    pageWidth,
+    pageHeight,
   });
 
   const dateForFilename = formatDateDisplay(session.date).replace(/\//g, '-');
-  const filename = `VetPro_Lite_${sanitizeFilenamePart(session.farmName)}_${dateForFilename}.pdf`;
+  const filename = `VetPro_Lite_${sanitizePdfFilenamePart(session.farmName)}_${dateForFilename}.pdf`;
   const blob = doc.output('blob');
 
   return { blob, filename };

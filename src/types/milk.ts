@@ -25,7 +25,13 @@ export interface ConsolidatedMilkRow {
   firstTimestamp: string;
 }
 
-export type MilkExportSortOrder = 'pass' | 'total_desc';
+export type MilkExportSortOrder = 'pass' | 'total_desc' | 'chip_asc';
+
+export interface MilkProductionAlerts {
+  missingShiftRows: ConsolidatedMilkRow[];
+  lowProductionRows: ConsolidatedMilkRow[];
+  lowThresholdKg: number;
+}
 
 export interface MilkSessionState {
   entries: MilkEntry[];
