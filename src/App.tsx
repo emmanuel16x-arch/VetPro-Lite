@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivitySelectorScreen } from './components/ActivitySelectorScreen';
+import { CalfScreen } from './components/CalfScreen';
 import {
   type ClosureActiveModule,
   ClosureReportScreen,
@@ -8,12 +9,14 @@ import { CorralModeScreen } from './components/CorralModeScreen';
 import { InventoryScreen } from './components/InventoryScreen';
 import { MilkScreen } from './components/MilkScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { ResetCalfModal } from './components/ResetCalfModal';
 import { ResetInventoryModal } from './components/ResetInventoryModal';
 import { ResetMilkModal } from './components/ResetMilkModal';
 import { ResetSessionModal } from './components/ResetSessionModal';
 import { ResetWeightModal } from './components/ResetWeightModal';
 import { SessionSetupScreen } from './components/SessionSetupScreen';
 import { WeightScreen } from './components/WeightScreen';
+import type { CalfRecord, CalfSessionState } from './types/calf';
 import type {
   InventoryRecord,
   InventorySessionState,
@@ -29,6 +32,11 @@ import type {
   VetSessionState,
 } from './types/vet';
 import type { WeightRecord, WeightSessionState, WeightSex } from './types/weight';
+import {
+  clearCalfState,
+  loadCalfState,
+  saveCalfState,
+} from './utils/calfStorage';
 import { refreshInventoryLabelsForSpecies } from './utils/inventoryLogic';
 import {
   clearInventoryState,
@@ -60,6 +68,7 @@ export type ActiveScreen =
   | 'inventory'
   | 'weight'
   | 'milk'
+  | 'calf'
   | 'report';
 
 function generateId(): string {
@@ -82,12 +91,14 @@ export default function App() {
     loadWeightState()
   );
   const [milkState, setMilkState] = useState<MilkSessionState>(() => loadMilkState());
+  const [calfState, setCalfState] = useState<CalfSessionState>(() => loadCalfState());
 
   const [reportModule, setReportModule] = useState<ClosureActiveModule>(() => {
     const initial = loadSessionState();
     if (initial.session.activeModule === 'inventario') return 'inventario';
     if (initial.session.activeModule === 'pesaje') return 'pesaje';
     if (initial.session.activeModule === 'leche') return 'leche';
+    if (initial.session.activeModule === 'crias') return 'crias';
     return 'palpacion';
   });
 
@@ -98,6 +109,7 @@ export default function App() {
     if (initial.session.activeModule === 'inventario') return 'inventory';
     if (initial.session.activeModule === 'pesaje') return 'weight';
     if (initial.session.activeModule === 'leche') return 'milk';
+    if (initial.session.activeModule === 'crias') return 'calf';
     return 'selector';
   });
 
@@ -105,6 +117,7 @@ export default function App() {
   const [resetInventoryModalOpen, setResetInventoryModalOpen] = useState(false);
   const [resetWeightModalOpen, setResetWeightModalOpen] = useState(false);
   const [resetMilkModalOpen, setResetMilkModalOpen] = useState(false);
+  const [resetCalfModalOpen, setResetCalfModalOpen] = useState(false);
 
   // Persistencia automática en localStorage tras cada acción (V1 Palpación)
   useEffect(() => {
@@ -125,6 +138,11 @@ export default function App() {
   useEffect(() => {
     saveMilkState(milkState);
   }, [milkState]);
+
+  // Persistencia independiente en localStorage para V3 Identificación de Crías
+  useEffect(() => {
+    saveCalfState(calfState);
+  }, [calfState]);
 
   // Reiniciar scroll al cambiar de pantalla para evitar cortes bajo el header fijo
   useEffect(() => {
@@ -204,6 +222,15 @@ export default function App() {
     }));
     setReportModule('leche');
     setScreen('milk');
+  };
+
+  const handleSelectCalf = () => {
+    setState((prev) => ({
+      ...prev,
+      session: { ...prev.session, activeModule: 'crias' },
+    }));
+    setReportModule('crias');
+    setScreen('calf');
   };
 
   // =========================================================================
@@ -443,6 +470,60 @@ export default function App() {
   };
 
   // =========================================================================
+  // HANDLERS V3 IDENTIFICACIÓN DE CRÍAS (vetpro_lite_calf_session_v3)
+  // =========================================================================
+  const handleToggleCalfAutoSave = () => {
+    setCalfState((prev) => ({
+      ...prev,
+      autoSave: !prev.autoSave,
+    }));
+  };
+
+  const handleToggleCalfSound = () => {
+    setCalfState((prev) => ({
+      ...prev,
+      soundEnabled: !(prev.soundEnabled ?? true),
+    }));
+  };
+
+  const handleSaveCalfRecord = (
+    payload: Omit<CalfRecord, 'id' | 'timestamp'>,
+    existingId?: string
+  ) => {
+    setCalfState((prev) => {
+      if (existingId) {
+        return {
+          ...prev,
+          records: prev.records.map((r) =>
+            r.id === existingId ? { ...r, ...payload } : r
+          ),
+        };
+      }
+      const nextRecord: CalfRecord = {
+        ...payload,
+        id: generateId(),
+        timestamp: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        records: [...prev.records, nextRecord],
+      };
+    });
+  };
+
+  const handleDeleteCalfRecord = (id: string) => {
+    setCalfState((prev) => ({
+      ...prev,
+      records: prev.records.filter((r) => r.id !== id),
+    }));
+  };
+
+  const handleResetCalf = () => {
+    const fresh = clearCalfState();
+    setCalfState(fresh);
+  };
+
+  // =========================================================================
   // HANDLERS DE CIERRE COMPARTIDOS (PANTALLA 4) ENRUTADOS POR MÓDULO
   // =========================================================================
   const handleAddTreatment = (treatment: Omit<TreatmentRecord, 'id'>) => {
@@ -459,6 +540,11 @@ export default function App() {
       }));
     } else if (reportModule === 'leche') {
       setMilkState((prev) => ({
+        ...prev,
+        closure: { ...prev.closure, treatments: [...prev.closure.treatments, nextItem] },
+      }));
+    } else if (reportModule === 'crias') {
+      setCalfState((prev) => ({
         ...prev,
         closure: { ...prev.closure, treatments: [...prev.closure.treatments, nextItem] },
       }));
@@ -491,6 +577,16 @@ export default function App() {
       }));
     } else if (reportModule === 'leche') {
       setMilkState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          treatments: prev.closure.treatments.map((t) =>
+            t.id === id ? { ...t, ...updated } : t
+          ),
+        },
+      }));
+    } else if (reportModule === 'crias') {
+      setCalfState((prev) => ({
         ...prev,
         closure: {
           ...prev.closure,
@@ -532,6 +628,14 @@ export default function App() {
           treatments: prev.closure.treatments.filter((t) => t.id !== id),
         },
       }));
+    } else if (reportModule === 'crias') {
+      setCalfState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          treatments: prev.closure.treatments.filter((t) => t.id !== id),
+        },
+      }));
     } else {
       setState((prev) => ({
         ...prev,
@@ -559,6 +663,14 @@ export default function App() {
       }));
     } else if (reportModule === 'leche') {
       setMilkState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          recommendations: [...prev.closure.recommendations, text],
+        },
+      }));
+    } else if (reportModule === 'crias') {
+      setCalfState((prev) => ({
         ...prev,
         closure: {
           ...prev.closure,
@@ -601,6 +713,14 @@ export default function App() {
           recommendations: prev.closure.recommendations.filter((_, idx) => idx !== index),
         },
       }));
+    } else if (reportModule === 'crias') {
+      setCalfState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          recommendations: prev.closure.recommendations.filter((_, idx) => idx !== index),
+        },
+      }));
     } else {
       setState((prev) => ({
         ...prev,
@@ -625,6 +745,11 @@ export default function App() {
         ...prev,
         closure: { ...prev.closure, generalNotes: notes },
       }));
+    } else if (reportModule === 'crias') {
+      setCalfState((prev) => ({
+        ...prev,
+        closure: { ...prev.closure, generalNotes: notes },
+      }));
     } else {
       setState((prev) => ({ ...prev, generalNotes: notes }));
     }
@@ -639,11 +764,13 @@ export default function App() {
           inventoryCount={inventoryState.animals.length}
           weightCount={weightState.records.length}
           milkCount={milkState.entries.length}
+          calfCount={calfState.records.length}
           onStartSession={handleStartSession}
           onRequestResetPalpation={() => setResetModalOpen(true)}
           onRequestResetInventory={() => setResetInventoryModalOpen(true)}
           onRequestResetWeight={() => setResetWeightModalOpen(true)}
           onRequestResetMilk={() => setResetMilkModalOpen(true)}
+          onRequestResetCalf={() => setResetCalfModalOpen(true)}
         />
       )}
 
@@ -654,11 +781,13 @@ export default function App() {
           inventoryCount={inventoryState.animals.length}
           weightCount={weightState.records.length}
           milkCount={milkState.entries.length}
+          calfCount={calfState.records.length}
           onEditSessionSetup={() => setScreen('setup')}
           onSelectPalpation={handleSelectPalpation}
           onSelectInventory={handleSelectInventory}
           onSelectWeight={handleSelectWeight}
           onSelectMilk={handleSelectMilk}
+          onSelectCalf={handleSelectCalf}
         />
       )}
 
@@ -733,6 +862,23 @@ export default function App() {
         />
       )}
 
+      {screen === 'calf' && (
+        <CalfScreen
+          session={state.session}
+          calfState={calfState}
+          onOpenActivitySelector={handleOpenActivitySelector}
+          onGoToReport={() => {
+            setReportModule('crias');
+            setScreen('report');
+          }}
+          onToggleAutoSave={handleToggleCalfAutoSave}
+          onToggleSound={handleToggleCalfSound}
+          onSaveRecord={handleSaveCalfRecord}
+          onDeleteRecord={handleDeleteCalfRecord}
+          onResetCalf={handleResetCalf}
+        />
+      )}
+
       {screen === 'report' && (
         <ClosureReportScreen
           activeModule={reportModule}
@@ -740,10 +886,12 @@ export default function App() {
           inventoryState={inventoryState}
           weightState={weightState}
           milkState={milkState}
+          calfState={calfState}
           onBackToCorral={() => {
             if (reportModule === 'inventario') setScreen('inventory');
             else if (reportModule === 'pesaje') setScreen('weight');
             else if (reportModule === 'leche') setScreen('milk');
+            else if (reportModule === 'crias') setScreen('calf');
             else setScreen('corral');
           }}
           onAddTreatment={handleAddTreatment}
@@ -756,6 +904,7 @@ export default function App() {
             if (reportModule === 'inventario') setResetInventoryModalOpen(true);
             else if (reportModule === 'pesaje') setResetWeightModalOpen(true);
             else if (reportModule === 'leche') setResetMilkModalOpen(true);
+            else if (reportModule === 'crias') setResetCalfModalOpen(true);
             else setResetModalOpen(true);
           }}
         />
@@ -804,6 +953,19 @@ export default function App() {
           setResetMilkModalOpen(false);
           if (screen === 'report' && reportModule === 'leche') {
             setScreen('milk');
+          }
+        }}
+      />
+
+      <ResetCalfModal
+        isOpen={resetCalfModalOpen}
+        recordCount={calfState.records.length}
+        onClose={() => setResetCalfModalOpen(false)}
+        onConfirmReset={() => {
+          handleResetCalf();
+          setResetCalfModalOpen(false);
+          if (screen === 'report' && reportModule === 'crias') {
+            setScreen('calf');
           }
         }}
       />

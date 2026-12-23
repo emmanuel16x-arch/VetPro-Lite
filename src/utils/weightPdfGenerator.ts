@@ -123,7 +123,11 @@ export async function generateWeightReportPdf(
   doc.text(speciesLabel, col2X + 35, cursorY + 6);
   doc.text(formatDateDisplay(session.date), col2X + 35, cursorY + 12.5);
   doc.text(
-    sortOrder === 'weight_desc' ? 'Mayor a menor peso' : 'Orden de pasada',
+    sortOrder === 'weight_desc'
+      ? 'Mayor a menor peso'
+      : sortOrder === 'chip_asc'
+        ? 'Chip (Ascendente)'
+        : 'Orden de pasada',
     col2X + 35,
     cursorY + 19
   );

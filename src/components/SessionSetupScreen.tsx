@@ -25,11 +25,13 @@ interface SessionSetupScreenProps {
   inventoryCount: number;
   weightCount: number;
   milkCount: number;
+  calfCount: number;
   onStartSession: (updatedSession: SessionInfo) => void;
   onRequestResetPalpation: () => void;
   onRequestResetInventory: () => void;
   onRequestResetWeight: () => void;
   onRequestResetMilk: () => void;
+  onRequestResetCalf: () => void;
 }
 
 export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
@@ -38,11 +40,13 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
   inventoryCount,
   weightCount,
   milkCount,
+  calfCount,
   onStartSession,
   onRequestResetPalpation,
   onRequestResetInventory,
   onRequestResetWeight,
   onRequestResetMilk,
+  onRequestResetCalf,
 }) => {
   const [species, setSpecies] = useState<Species>(session.species);
   const [farmName, setFarmName] = useState(session.farmName);
@@ -64,7 +68,11 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
   }, [session.species, session.farmName, session.ownerName, session.lotName, session.date]);
 
   const hasSavedData =
-    palpationCount > 0 || inventoryCount > 0 || weightCount > 0 || milkCount > 0;
+    palpationCount > 0 ||
+    inventoryCount > 0 ||
+    weightCount > 0 ||
+    milkCount > 0 ||
+    calfCount > 0;
   const speciesChangedWithData = hasSavedData && species !== session.species;
   const dateChangedWithPalpation = palpationCount > 0 && date !== session.date;
   const willRecalculate = speciesChangedWithData || dateChangedWithPalpation;
@@ -230,6 +238,10 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                       <strong className="font-mono-tabular">
                         {milkCount} en Leche
                       </strong>
+                      {' · '}
+                      <strong className="font-mono-tabular">
+                        {calfCount} en Crías
+                      </strong>
                       . Si cambias de finca, reinicia cada módulo antes de continuar.
                     </p>
                     <div className="flex flex-wrap gap-2">
@@ -271,6 +283,16 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                         >
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Reiniciar Leche</span>
+                        </button>
+                      )}
+                      {calfCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={onRequestResetCalf}
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Reiniciar Crías</span>
                         </button>
                       )}
                     </div>

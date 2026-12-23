@@ -10,6 +10,7 @@ import {
   Droplets,
   Edit3,
   FileText,
+  Link2,
   Plus,
   RotateCcw,
   Scale,
@@ -18,6 +19,7 @@ import {
   Syringe,
   Trash2,
 } from 'lucide-react';
+import type { CalfSessionState } from '../types/calf';
 import type { InventorySessionState } from '../types/inventory';
 import type { MilkExportSortOrder, MilkSessionState } from '../types/milk';
 import type {
@@ -27,6 +29,11 @@ import type {
   VetSessionState,
 } from '../types/vet';
 import type { WeightExportSortOrder, WeightSessionState } from '../types/weight';
+import {
+  calculateCalfStatistics,
+  getCalfSexSpeciesLabel,
+} from '../utils/calfLogic';
+import { generateCalfReportPdf } from '../utils/calfPdfGenerator';
 import {
   renderBarChartToDataUrl,
   renderPieChartToDataUrl,
@@ -48,7 +55,12 @@ import {
 import { calculateWeightStatistics } from '../utils/weightLogic';
 import { generateWeightReportPdf } from '../utils/weightPdfGenerator';
 
-export type ClosureActiveModule = 'palpacion' | 'inventario' | 'pesaje' | 'leche';
+export type ClosureActiveModule =
+  | 'palpacion'
+  | 'inventario'
+  | 'pesaje'
+  | 'leche'
+  | 'crias';
 
 interface ClosureReportScreenProps {
   activeModule: ClosureActiveModule;
@@ -56,6 +68,7 @@ interface ClosureReportScreenProps {
   inventoryState: InventorySessionState;
   weightState: WeightSessionState;
   milkState: MilkSessionState;
+  calfState: CalfSessionState;
   onBackToCorral: () => void;
   onAddTreatment: (treatment: Omit<TreatmentRecord, 'id'>) => void;
   onUpdateTreatment: (id: string, updated: Omit<TreatmentRecord, 'id'>) => void;
@@ -104,6 +117,12 @@ const QUICK_RECOMMENDATIONS_BY_MODULE: Record<ClosureActiveModule, string[]> = {
     'Garantizar agua fresca ad libitum y suplementación energética post-ordeño.',
     'Programar próximo pesaje lechero quincenal para seguimiento de curva de lactancia.',
   ],
+  crias: [
+    'Desinfectar el ombligo de crías recién nacidas con tintura de yodo al 7% y verificar consumo de calostro.',
+    'Colocar arete o microchip definitivo en las crías registradas sin identificación (S/N).',
+    'Monitorear de cerca a las madres con parto gemelar para asegurar lactancia y condición corporal.',
+    'Programar esquema inicial de desparasitación y vacunación de las crías según edad.',
+  ],
 };
 
 const DOSE_OPTIONS = Array.from({ length: 20 }, (_, i) => i + 1);
@@ -114,6 +133,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
   inventoryState,
   weightState,
   milkState,
+  calfState,
   onBackToCorral,
   onAddTreatment,
   onUpdateTreatment,
@@ -141,6 +161,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     if (activeModule === 'leche') {
       return milkState.closure;
     }
+    if (activeModule === 'crias') {
+      return calfState.closure;
+    }
     return {
       treatments: state.treatments,
       recommendations: state.recommendations,
@@ -148,6 +171,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     };
   }, [
     activeModule,
+    calfState.closure,
     inventoryState.closure,
     milkState.closure,
     state.generalNotes,
@@ -181,6 +205,13 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     () => calculateMilkStatistics(milkConsolidated),
     [milkConsolidated]
   );
+
+  const calfStats = useMemo(
+    () => calculateCalfStatistics(calfState.records),
+    [calfState.records]
+  );
+  const calfFemalePlural = getCalfSexSpeciesLabel('Hembra', session.species, true);
+  const calfMalePlural = getCalfSexSpeciesLabel('Macho', session.species, true);
 
   const chartPreviews = useMemo(() => {
     if (activeModule !== 'palpacion' || typeof document === 'undefined') {
@@ -336,6 +367,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           activeClosure,
           milkSortOrder
         );
+      } else if (activeModule === 'crias') {
+        result = await generateCalfReportPdf(
+          session,
+          calfState.records,
+          activeClosure
+        );
       } else {
         result = await generateVeterinaryReportPdf(state);
       }
@@ -380,7 +417,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
         ? 'Volver al Pesaje'
         : activeModule === 'leche'
           ? 'Volver al Ordeño'
-          : 'Volver al Corral';
+          : activeModule === 'crias'
+            ? 'Volver a Crías'
+            : 'Volver al Corral';
 
   const moduleTitle =
     activeModule === 'inventario'
@@ -389,7 +428,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
         ? 'Pesaje Corporal'
         : activeModule === 'leche'
           ? 'Pesaje de Leche'
-          : 'Palpación Reproductiva';
+          : activeModule === 'crias'
+            ? 'Identificación de Crías'
+            : 'Palpación Reproductiva';
 
   const resetButtonLabel =
     activeModule === 'inventario'
@@ -398,7 +439,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
         ? 'Reiniciar Pesaje'
         : activeModule === 'leche'
           ? 'Reiniciar Pesaje de Leche'
-          : 'Nueva Jornada / Limpiar Datos';
+          : activeModule === 'crias'
+            ? 'Reiniciar Identificación de Crías'
+            : 'Nueva Jornada / Limpiar Datos';
 
   return (
     <div className="min-h-screen bg-[#F6F7F4] pb-16 text-[#111815]">
@@ -829,6 +872,72 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           </section>
         )}
 
+        {activeModule === 'crias' && (
+          <section className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <Link2 className="h-5 w-5 text-[#146C43]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-lg font-bold text-stone-900">
+                    Resumen de Identificación de Crías (Madre-Hijo)
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    {session.farmName} · {formatDateDisplay(session.date)}
+                    {session.lotName ? ` · ${session.lotName}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
+                <span className="text-stone-900">Pares: {calfStats.totalPairs}</span>
+                <span className="text-[#146C43]">
+                  {calfFemalePlural}: {calfStats.femaleCount} ({calfStats.femalePercent.toFixed(1)}%)
+                </span>
+                <span className="text-slate-800">
+                  {calfMalePlural}: {calfStats.maleCount} ({calfStats.malePercent.toFixed(1)}%)
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-stone-200 bg-emerald-50/60 p-3">
+                <p className="text-xs font-semibold text-emerald-900">Total Pares Madre-Hijo</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-[#146C43]">
+                  {calfStats.totalPairs}
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">{calfFemalePlural}</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {calfStats.femaleCount}
+                </p>
+                <p className="font-mono-tabular text-[11px] text-stone-500">
+                  {calfStats.femalePercent.toFixed(1)}%
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">{calfMalePlural}</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {calfStats.maleCount}
+                </p>
+                <p className="font-mono-tabular text-[11px] text-stone-500">
+                  {calfStats.malePercent.toFixed(1)}%
+                </p>
+              </div>
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3">
+                <p className="text-xs font-semibold text-amber-900">
+                  Madres Únicas y Gemelares
+                </p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-amber-900">
+                  {calfStats.uniqueMothers}
+                </p>
+                <p className="font-mono-tabular text-[11px] text-amber-800">
+                  Partos múltiples: {calfStats.twinsCount}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* =================================================================
             BLOQUE COMPARTIDO DE CIERRE (TRATAMIENTOS + RECOMENDACIONES)
            ================================================================= */}
@@ -1080,7 +1189,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
         {/* 4. Botón Principal de Generación PDF */}
         <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
           {activeModule === 'pesaje' && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+            <div className="mb-4 flex flex-col gap-2.5 border-b border-stone-100 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <span className="text-xs font-bold tracking-wide text-stone-700 uppercase">
                 Orden del listado en el PDF
               </span>
@@ -1089,7 +1198,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   type="button"
                   onClick={() => setWeightSortOrder('pass')}
                   aria-pressed={weightSortOrder === 'pass'}
-                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
                     weightSortOrder === 'pass'
                       ? 'border-stone-900 bg-stone-900 text-white'
                       : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
@@ -1101,13 +1210,25 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   type="button"
                   onClick={() => setWeightSortOrder('weight_desc')}
                   aria-pressed={weightSortOrder === 'weight_desc'}
-                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
                     weightSortOrder === 'weight_desc'
                       ? 'border-stone-900 bg-stone-900 text-white'
                       : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
                   }`}
                 >
                   Mayor a menor peso
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWeightSortOrder('chip_asc')}
+                  aria-pressed={weightSortOrder === 'chip_asc'}
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    weightSortOrder === 'chip_asc'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Chip (Ascendente)
                 </button>
               </div>
             </div>
@@ -1159,7 +1280,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                     ? 'Incluye resumen por sexo y categoría etaria, listado detallado, tratamientos, recomendaciones, observaciones y firma.'
                     : activeModule === 'leche'
                       ? 'Incluye KPIs diarios, gráficas AM vs. PM y Top 5, tabla consolidada por animal, cierre veterinario y firma.'
-                      : 'Incluye KPIs de peso, comparativa por sexo, rangos de peso, listado detallado, cierre veterinario y firma.'}
+                      : activeModule === 'crias'
+                        ? 'Incluye KPIs Madre-Hijo, gráfico proporcional de sexos, tabla de pares, cierre veterinario y firma.'
+                        : 'Incluye KPIs de peso, comparativa por sexo, rangos de peso, listado detallado, cierre veterinario y firma.'}
               </p>
             </div>
 

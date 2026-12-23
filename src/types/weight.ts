@@ -50,4 +50,4 @@ export interface WeightStatistics {
   distribucionPorRangos: WeightRangeBucket[];
 }
 
-export type WeightExportSortOrder = 'pass' | 'weight_desc';
+export type WeightExportSortOrder = 'pass' | 'weight_desc' | 'chip_asc';

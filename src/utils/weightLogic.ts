@@ -149,5 +149,16 @@ export function sortWeightRecords(
       return a.timestamp - b.timestamp;
     });
   }
+  if (order === 'chip_asc') {
+    return [...records].sort((a, b) => {
+      if (a.isNoId !== b.isNoId) return a.isNoId ? 1 : -1;
+      const cmp = a.chipId.localeCompare(b.chipId, undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      });
+      if (cmp !== 0) return cmp;
+      return a.timestamp - b.timestamp;
+    });
+  }
   return [...records].sort((a, b) => a.timestamp - b.timestamp);
 }

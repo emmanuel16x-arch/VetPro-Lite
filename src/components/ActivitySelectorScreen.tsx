@@ -5,7 +5,6 @@ import {
   ClipboardList,
   Droplets,
   Link2,
-  Lock,
   Scale,
   Stethoscope,
 } from 'lucide-react';
@@ -19,11 +18,13 @@ interface ActivitySelectorScreenProps {
   inventoryCount: number;
   weightCount: number;
   milkCount: number;
+  calfCount: number;
   onEditSessionSetup: () => void;
   onSelectPalpation: () => void;
   onSelectInventory: () => void;
   onSelectWeight: () => void;
   onSelectMilk: () => void;
+  onSelectCalf: () => void;
 }
 
 export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
@@ -32,11 +33,13 @@ export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
   inventoryCount,
   weightCount,
   milkCount,
+  calfCount,
   onEditSessionSetup,
   onSelectPalpation,
   onSelectInventory,
   onSelectWeight,
   onSelectMilk,
+  onSelectCalf,
 }) => {
   const speciesLabel = session.species === 'bufalino' ? 'Bufalino' : 'Bovino';
 
@@ -255,34 +258,40 @@ export const ActivitySelectorScreen: React.FC<ActivitySelectorScreenProps> = ({
               </div>
             </button>
 
-            {/* 5. Identificación de Crías / Madre-Hijo (Próximamente · V3) */}
+            {/* 5. Identificación de Crías / Madre-Hijo (Activo · V3) */}
             <button
               type="button"
-              disabled
-              aria-disabled="true"
-              className="flex min-h-[176px] cursor-not-allowed flex-col justify-between rounded-2xl border border-stone-200 bg-white/80 p-5 text-left opacity-70"
+              onClick={onSelectCalf}
+              className="group flex min-h-[176px] flex-col justify-between rounded-2xl border-2 border-stone-200 bg-white p-5 text-left transition hover:border-[#146C43] hover:bg-emerald-50/20 active:scale-[0.99]"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-500">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-[#146C43]">
                     <Link2 className="h-5 w-5" aria-hidden="true" />
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-600 whitespace-nowrap">
-                    <Lock className="h-3 w-3" aria-hidden="true" />
-                    Próximamente · V3
+                  <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-bold text-[#146C43] whitespace-nowrap">
+                    Activo · V3
                   </span>
                 </div>
 
-                <h2 className="font-display mt-4 text-lg font-bold text-stone-700">
+                <h2 className="font-display mt-4 text-lg font-bold text-stone-900">
                   5. Identificación de Crías / Madre-Hijo
                 </h2>
-                <p className="mt-1 text-sm leading-relaxed text-stone-500">
-                  Emparejamiento RFID Madre + Cría, nacimiento, sexo y peso.
+                <p className="mt-1 text-sm leading-relaxed text-stone-600">
+                  Emparejamiento RFID Madre → Cría → Sexo, auto-guardado instantáneo, detección gemelar y PDF.
                 </p>
               </div>
 
-              <div className="mt-4 border-t border-stone-100 pt-3 text-xs font-medium text-stone-500">
-                Disponible en próxima actualización
+              <div className="mt-4 flex items-center justify-between border-t border-stone-100 pt-3">
+                <span className="font-mono-tabular text-xs font-semibold text-stone-700">
+                  {calfCount > 0
+                    ? `${calfCount} ${calfCount === 1 ? 'par registrado' : 'pares registrados'}`
+                    : 'Listo para emparejar'}
+                </span>
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-[#146C43] group-hover:translate-x-0.5 transition-transform">
+                  Entrar
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </span>
               </div>
             </button>
           </div>

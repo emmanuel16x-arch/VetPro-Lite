@@ -75,6 +75,19 @@ test('weight sorting, SN increment, duplicate check, and kg parsing work accurat
   const byWeightDesc = sortWeightRecords(records, 'weight_desc');
   assert.deepEqual(byWeightDesc.map((r) => r.id), ['2', '1']);
 
+  const mixedChips: WeightRecord[] = [
+    { id: 'c100', chipId: '100', isManual: false, isNoId: false, sex: 'Macho', weightKg: 300, timestamp: 1 },
+    { id: 'sn1', chipId: '1', isManual: false, isNoId: true, sex: 'Hembra', weightKg: 400, timestamp: 2 },
+    { id: 'c2', chipId: '2', isManual: true, isNoId: false, sex: 'Hembra', weightKg: 250, timestamp: 3 },
+    { id: 'c10', chipId: '10', isManual: false, isNoId: false, sex: 'Macho', weightKg: 350, timestamp: 4 },
+    { id: 'sn2', chipId: '2', isManual: false, isNoId: true, sex: 'Macho', weightKg: 420, timestamp: 5 },
+  ];
+  const byChipAsc = sortWeightRecords(mixedChips, 'chip_asc');
+  assert.deepEqual(
+    byChipAsc.map((r) => r.id),
+    ['c2', 'c10', 'c100', 'sn1', 'sn2']
+  );
+
   assert.equal(parseWeightKgInput('385,5'), 385.5);
   assert.equal(parseWeightKgInput('0'), null);
   assert.equal(parseWeightKgInput('abc'), null);
