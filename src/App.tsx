@@ -6,8 +6,10 @@ import {
 } from './components/ClosureReportScreen';
 import { CorralModeScreen } from './components/CorralModeScreen';
 import { InventoryScreen } from './components/InventoryScreen';
+import { MilkScreen } from './components/MilkScreen';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ResetInventoryModal } from './components/ResetInventoryModal';
+import { ResetMilkModal } from './components/ResetMilkModal';
 import { ResetSessionModal } from './components/ResetSessionModal';
 import { ResetWeightModal } from './components/ResetWeightModal';
 import { SessionSetupScreen } from './components/SessionSetupScreen';
@@ -18,6 +20,7 @@ import type {
   InventorySex,
   InventoryStageIndex,
 } from './types/inventory';
+import type { MilkEntry, MilkSessionState, MilkShift } from './types/milk';
 import type {
   AnimalRecord,
   ModuleClosureData,
@@ -32,6 +35,12 @@ import {
   loadInventoryState,
   saveInventoryState,
 } from './utils/inventoryStorage';
+import { upsertMilkEntry } from './utils/milkLogic';
+import {
+  clearMilkState,
+  loadMilkState,
+  saveMilkState,
+} from './utils/milkStorage';
 import {
   clearSessionState,
   loadSessionState,
@@ -50,6 +59,7 @@ export type ActiveScreen =
   | 'corral'
   | 'inventory'
   | 'weight'
+  | 'milk'
   | 'report';
 
 function generateId(): string {
@@ -71,11 +81,13 @@ export default function App() {
   const [weightState, setWeightState] = useState<WeightSessionState>(() =>
     loadWeightState()
   );
+  const [milkState, setMilkState] = useState<MilkSessionState>(() => loadMilkState());
 
   const [reportModule, setReportModule] = useState<ClosureActiveModule>(() => {
     const initial = loadSessionState();
     if (initial.session.activeModule === 'inventario') return 'inventario';
     if (initial.session.activeModule === 'pesaje') return 'pesaje';
+    if (initial.session.activeModule === 'leche') return 'leche';
     return 'palpacion';
   });
 
@@ -85,12 +97,14 @@ export default function App() {
     if (initial.session.activeModule === 'palpacion') return 'corral';
     if (initial.session.activeModule === 'inventario') return 'inventory';
     if (initial.session.activeModule === 'pesaje') return 'weight';
+    if (initial.session.activeModule === 'leche') return 'milk';
     return 'selector';
   });
 
   const [resetModalOpen, setResetModalOpen] = useState(false);
   const [resetInventoryModalOpen, setResetInventoryModalOpen] = useState(false);
   const [resetWeightModalOpen, setResetWeightModalOpen] = useState(false);
+  const [resetMilkModalOpen, setResetMilkModalOpen] = useState(false);
 
   // Persistencia automática en localStorage tras cada acción (V1 Palpación)
   useEffect(() => {
@@ -106,6 +120,11 @@ export default function App() {
   useEffect(() => {
     saveWeightState(weightState);
   }, [weightState]);
+
+  // Persistencia independiente en localStorage para V3 Pesaje de Leche
+  useEffect(() => {
+    saveMilkState(milkState);
+  }, [milkState]);
 
   // Reiniciar scroll al cambiar de pantalla para evitar cortes bajo el header fijo
   useEffect(() => {
@@ -176,6 +195,15 @@ export default function App() {
     }));
     setReportModule('pesaje');
     setScreen('weight');
+  };
+
+  const handleSelectMilk = () => {
+    setState((prev) => ({
+      ...prev,
+      session: { ...prev.session, activeModule: 'leche' },
+    }));
+    setReportModule('leche');
+    setScreen('milk');
   };
 
   // =========================================================================
@@ -369,6 +397,52 @@ export default function App() {
   };
 
   // =========================================================================
+  // HANDLERS V3 PESAJE DE LECHE (vetpro_lite_milk_session_v3)
+  // =========================================================================
+  const handleChangeMilkShift = (shift: MilkShift) => {
+    setMilkState((prev) => ({
+      ...prev,
+      activeShift: shift,
+    }));
+  };
+
+  const handleToggleMilkSound = () => {
+    setMilkState((prev) => ({
+      ...prev,
+      soundEnabled: !(prev.soundEnabled ?? true),
+    }));
+  };
+
+  const handleSaveMilkEntry = (
+    payload: Omit<MilkEntry, 'id' | 'timestamp'>,
+    existingId?: string
+  ) => {
+    setMilkState((prev) => {
+      const nextEntry: MilkEntry = {
+        ...payload,
+        id: existingId ?? generateId(),
+        timestamp: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        entries: upsertMilkEntry(prev.entries, nextEntry, existingId),
+      };
+    });
+  };
+
+  const handleDeleteMilkEntry = (id: string) => {
+    setMilkState((prev) => ({
+      ...prev,
+      entries: prev.entries.filter((e) => e.id !== id),
+    }));
+  };
+
+  const handleResetMilk = () => {
+    const fresh = clearMilkState();
+    setMilkState(fresh);
+  };
+
+  // =========================================================================
   // HANDLERS DE CIERRE COMPARTIDOS (PANTALLA 4) ENRUTADOS POR MÓDULO
   // =========================================================================
   const handleAddTreatment = (treatment: Omit<TreatmentRecord, 'id'>) => {
@@ -380,6 +454,11 @@ export default function App() {
       });
     } else if (reportModule === 'pesaje') {
       setWeightState((prev) => ({
+        ...prev,
+        closure: { ...prev.closure, treatments: [...prev.closure.treatments, nextItem] },
+      }));
+    } else if (reportModule === 'leche') {
+      setMilkState((prev) => ({
         ...prev,
         closure: { ...prev.closure, treatments: [...prev.closure.treatments, nextItem] },
       }));
@@ -402,6 +481,16 @@ export default function App() {
       });
     } else if (reportModule === 'pesaje') {
       setWeightState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          treatments: prev.closure.treatments.map((t) =>
+            t.id === id ? { ...t, ...updated } : t
+          ),
+        },
+      }));
+    } else if (reportModule === 'leche') {
+      setMilkState((prev) => ({
         ...prev,
         closure: {
           ...prev.closure,
@@ -435,6 +524,14 @@ export default function App() {
           treatments: prev.closure.treatments.filter((t) => t.id !== id),
         },
       }));
+    } else if (reportModule === 'leche') {
+      setMilkState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          treatments: prev.closure.treatments.filter((t) => t.id !== id),
+        },
+      }));
     } else {
       setState((prev) => ({
         ...prev,
@@ -454,6 +551,14 @@ export default function App() {
       });
     } else if (reportModule === 'pesaje') {
       setWeightState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          recommendations: [...prev.closure.recommendations, text],
+        },
+      }));
+    } else if (reportModule === 'leche') {
+      setMilkState((prev) => ({
         ...prev,
         closure: {
           ...prev.closure,
@@ -488,6 +593,14 @@ export default function App() {
           recommendations: prev.closure.recommendations.filter((_, idx) => idx !== index),
         },
       }));
+    } else if (reportModule === 'leche') {
+      setMilkState((prev) => ({
+        ...prev,
+        closure: {
+          ...prev.closure,
+          recommendations: prev.closure.recommendations.filter((_, idx) => idx !== index),
+        },
+      }));
     } else {
       setState((prev) => ({
         ...prev,
@@ -507,6 +620,11 @@ export default function App() {
         ...prev,
         closure: { ...prev.closure, generalNotes: notes },
       }));
+    } else if (reportModule === 'leche') {
+      setMilkState((prev) => ({
+        ...prev,
+        closure: { ...prev.closure, generalNotes: notes },
+      }));
     } else {
       setState((prev) => ({ ...prev, generalNotes: notes }));
     }
@@ -520,10 +638,12 @@ export default function App() {
           palpationCount={state.animals.length}
           inventoryCount={inventoryState.animals.length}
           weightCount={weightState.records.length}
+          milkCount={milkState.entries.length}
           onStartSession={handleStartSession}
           onRequestResetPalpation={() => setResetModalOpen(true)}
           onRequestResetInventory={() => setResetInventoryModalOpen(true)}
           onRequestResetWeight={() => setResetWeightModalOpen(true)}
+          onRequestResetMilk={() => setResetMilkModalOpen(true)}
         />
       )}
 
@@ -533,10 +653,12 @@ export default function App() {
           palpationCount={state.animals.length}
           inventoryCount={inventoryState.animals.length}
           weightCount={weightState.records.length}
+          milkCount={milkState.entries.length}
           onEditSessionSetup={() => setScreen('setup')}
           onSelectPalpation={handleSelectPalpation}
           onSelectInventory={handleSelectInventory}
           onSelectWeight={handleSelectWeight}
+          onSelectMilk={handleSelectMilk}
         />
       )}
 
@@ -594,15 +716,34 @@ export default function App() {
         />
       )}
 
+      {screen === 'milk' && (
+        <MilkScreen
+          session={state.session}
+          milkState={milkState}
+          onOpenActivitySelector={handleOpenActivitySelector}
+          onGoToReport={() => {
+            setReportModule('leche');
+            setScreen('report');
+          }}
+          onChangeShift={handleChangeMilkShift}
+          onToggleSound={handleToggleMilkSound}
+          onSaveEntry={handleSaveMilkEntry}
+          onDeleteEntry={handleDeleteMilkEntry}
+          onResetMilk={handleResetMilk}
+        />
+      )}
+
       {screen === 'report' && (
         <ClosureReportScreen
           activeModule={reportModule}
           state={state}
           inventoryState={inventoryState}
           weightState={weightState}
+          milkState={milkState}
           onBackToCorral={() => {
             if (reportModule === 'inventario') setScreen('inventory');
             else if (reportModule === 'pesaje') setScreen('weight');
+            else if (reportModule === 'leche') setScreen('milk');
             else setScreen('corral');
           }}
           onAddTreatment={handleAddTreatment}
@@ -614,6 +755,7 @@ export default function App() {
           onRequestResetModule={() => {
             if (reportModule === 'inventario') setResetInventoryModalOpen(true);
             else if (reportModule === 'pesaje') setResetWeightModalOpen(true);
+            else if (reportModule === 'leche') setResetMilkModalOpen(true);
             else setResetModalOpen(true);
           }}
         />
@@ -649,6 +791,19 @@ export default function App() {
           setResetWeightModalOpen(false);
           if (screen === 'report' && reportModule === 'pesaje') {
             setScreen('weight');
+          }
+        }}
+      />
+
+      <ResetMilkModal
+        isOpen={resetMilkModalOpen}
+        entryCount={milkState.entries.length}
+        onClose={() => setResetMilkModalOpen(false)}
+        onConfirmReset={() => {
+          handleResetMilk();
+          setResetMilkModalOpen(false);
+          if (screen === 'report' && reportModule === 'leche') {
+            setScreen('milk');
           }
         }}
       />

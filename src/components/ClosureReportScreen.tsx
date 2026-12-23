@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Download,
+  Droplets,
   Edit3,
   FileText,
   Plus,
@@ -18,6 +19,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { InventorySessionState } from '../types/inventory';
+import type { MilkExportSortOrder, MilkSessionState } from '../types/milk';
 import type {
   ModuleClosureData,
   TreatmentRecord,
@@ -31,6 +33,11 @@ import {
 } from '../utils/chartRenderer';
 import { calculateInventoryStatistics } from '../utils/inventoryLogic';
 import { generateInventoryReportPdf } from '../utils/inventoryPdfGenerator';
+import {
+  calculateMilkStatistics,
+  consolidateMilkRecords,
+} from '../utils/milkLogic';
+import { generateMilkReportPdf } from '../utils/milkPdfGenerator';
 import { generateVeterinaryReportPdf } from '../utils/pdfGenerator';
 import {
   LOW_CC_THRESHOLD,
@@ -41,13 +48,14 @@ import {
 import { calculateWeightStatistics } from '../utils/weightLogic';
 import { generateWeightReportPdf } from '../utils/weightPdfGenerator';
 
-export type ClosureActiveModule = 'palpacion' | 'inventario' | 'pesaje';
+export type ClosureActiveModule = 'palpacion' | 'inventario' | 'pesaje' | 'leche';
 
 interface ClosureReportScreenProps {
   activeModule: ClosureActiveModule;
   state: VetSessionState;
   inventoryState: InventorySessionState;
   weightState: WeightSessionState;
+  milkState: MilkSessionState;
   onBackToCorral: () => void;
   onAddTreatment: (treatment: Omit<TreatmentRecord, 'id'>) => void;
   onUpdateTreatment: (id: string, updated: Omit<TreatmentRecord, 'id'>) => void;
@@ -90,6 +98,12 @@ const QUICK_RECOMMENDATIONS_BY_MODULE: Record<ClosureActiveModule, string[]> = {
     'Desparasitar el lote de recría según peso vivo promedio registrado.',
     'Programar próximo control de ganancia diaria de peso (GDP) en 30 días.',
   ],
+  leche: [
+    'Mantener higiene estricto de pezones (pre-dipping y post-dipping) en ambos ordeños.',
+    'Revisar vaciado completo y calibración de pulsadores en la sala de ordeño.',
+    'Garantizar agua fresca ad libitum y suplementación energética post-ordeño.',
+    'Programar próximo pesaje lechero quincenal para seguimiento de curva de lactancia.',
+  ],
 };
 
 const DOSE_OPTIONS = Array.from({ length: 20 }, (_, i) => i + 1);
@@ -99,6 +113,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
   state,
   inventoryState,
   weightState,
+  milkState,
   onBackToCorral,
   onAddTreatment,
   onUpdateTreatment,
@@ -123,6 +138,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     if (activeModule === 'pesaje') {
       return weightState.closure;
     }
+    if (activeModule === 'leche') {
+      return milkState.closure;
+    }
     return {
       treatments: state.treatments,
       recommendations: state.recommendations,
@@ -131,6 +149,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
   }, [
     activeModule,
     inventoryState.closure,
+    milkState.closure,
     state.generalNotes,
     state.recommendations,
     state.treatments,
@@ -152,6 +171,15 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
   const weightStats = useMemo(
     () => calculateWeightStatistics(weightState.records),
     [weightState.records]
+  );
+
+  const milkConsolidated = useMemo(
+    () => consolidateMilkRecords(milkState.entries),
+    [milkState.entries]
+  );
+  const milkStats = useMemo(
+    () => calculateMilkStatistics(milkConsolidated),
+    [milkConsolidated]
   );
 
   const chartPreviews = useMemo(() => {
@@ -201,8 +229,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     return { general, empty, gestation };
   }, [activeModule, palpationStats]);
 
-  const targetGroups =
-    activeModule === 'palpacion' ? PALPATION_TARGET_GROUPS : GENERAL_TARGET_GROUPS;
+  const targetGroups: TreatmentTargetGroup[] =
+    activeModule === 'palpacion'
+      ? PALPATION_TARGET_GROUPS
+      : activeModule === 'leche'
+        ? ['Todo el lote']
+        : GENERAL_TARGET_GROUPS;
   const quickRecommendations = QUICK_RECOMMENDATIONS_BY_MODULE[activeModule];
 
   // Treatment builder state
@@ -215,8 +247,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
   // Recommendation builder state
   const [recText, setRecText] = useState('');
 
-  // Pesaje sort order option
+  // Pesaje & Leche sort order options
   const [weightSortOrder, setWeightSortOrder] = useState<WeightExportSortOrder>('pass');
+  const [milkSortOrder, setMilkSortOrder] = useState<MilkExportSortOrder>('pass');
 
   // PDF generation state
   const [isGenerating, setIsGenerating] = useState(false);
@@ -296,6 +329,13 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           activeClosure,
           weightSortOrder
         );
+      } else if (activeModule === 'leche') {
+        result = await generateMilkReportPdf(
+          session,
+          milkState.entries,
+          activeClosure,
+          milkSortOrder
+        );
       } else {
         result = await generateVeterinaryReportPdf(state);
       }
@@ -338,21 +378,27 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
       ? 'Volver al Inventario'
       : activeModule === 'pesaje'
         ? 'Volver al Pesaje'
-        : 'Volver al Corral';
+        : activeModule === 'leche'
+          ? 'Volver al Ordeño'
+          : 'Volver al Corral';
 
   const moduleTitle =
     activeModule === 'inventario'
       ? 'Inventario'
       : activeModule === 'pesaje'
         ? 'Pesaje Corporal'
-        : 'Palpación Reproductiva';
+        : activeModule === 'leche'
+          ? 'Pesaje de Leche'
+          : 'Palpación Reproductiva';
 
   const resetButtonLabel =
     activeModule === 'inventario'
       ? 'Reiniciar Inventario'
       : activeModule === 'pesaje'
         ? 'Reiniciar Pesaje'
-        : 'Nueva Jornada / Limpiar Datos';
+        : activeModule === 'leche'
+          ? 'Reiniciar Pesaje de Leche'
+          : 'Nueva Jornada / Limpiar Datos';
 
   return (
     <div className="min-h-screen bg-[#F6F7F4] pb-16 text-[#111815]">
@@ -697,6 +743,92 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           </section>
         )}
 
+        {activeModule === 'leche' && (
+          <section className="rounded-2xl border border-stone-200 bg-white p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <Droplets className="h-5 w-5 text-[#146C43]" aria-hidden="true" />
+                <div>
+                  <h2 className="font-display text-lg font-bold text-stone-900">
+                    Resumen Consolidado de Pesaje de Leche
+                  </h2>
+                  <p className="text-xs text-stone-500">
+                    {session.farmName} · {formatDateDisplay(session.date)}
+                    {session.lotName ? ` · ${session.lotName}` : ''}
+                  </p>
+                </div>
+              </div>
+              <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
+                <span className="text-stone-900">
+                  {session.species === 'bufalino' ? 'Búfalas' : 'Vacas'}:{' '}
+                  {milkStats.totalAnimals}
+                </span>
+                <span className="text-[#146C43]">
+                  Total Día: {milkStats.totalMilkKg.toFixed(1)} kg
+                </span>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+              <div className="rounded-xl border border-stone-200 bg-emerald-50/60 p-3">
+                <p className="text-xs font-semibold text-emerald-900">
+                  {session.species === 'bufalino' ? 'Búfalas' : 'Vacas'} Ordeñadas
+                </p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-[#146C43]">
+                  {milkStats.totalAnimals}
+                </p>
+                <p className="font-mono-tabular text-[11px] text-emerald-800">
+                  AM+PM: {milkStats.animalsWithBothShifts} · 1T:{' '}
+                  {milkStats.animalsOnlyAm + milkStats.animalsOnlyPm}
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-emerald-50/60 p-3">
+                <p className="text-xs font-semibold text-emerald-900">Total Día</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-[#146C43]">
+                  {milkStats.totalMilkKg.toFixed(1)} kg
+                </p>
+                <p className="font-mono-tabular text-[11px] text-emerald-800">
+                  Prom: {milkStats.avgTotalKg.toFixed(1)} kg
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">Total AM</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {milkStats.totalAmKg.toFixed(1)} kg
+                </p>
+                <p className="font-mono-tabular text-[11px] text-stone-500">
+                  Prom: {milkStats.avgAmKg.toFixed(1)} kg
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">Total PM</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {milkStats.totalPmKg.toFixed(1)} kg
+                </p>
+                <p className="font-mono-tabular text-[11px] text-stone-500">
+                  Prom: {milkStats.avgPmKg.toFixed(1)} kg
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">Máxima Día</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {milkStats.totalAnimals > 0
+                    ? `${milkStats.maxTotalKg.toFixed(1)} kg`
+                    : '—'}
+                </p>
+              </div>
+              <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3">
+                <p className="text-xs font-semibold text-stone-600">Mínima Día</p>
+                <p className="font-mono-tabular mt-1 text-xl font-bold text-stone-900">
+                  {milkStats.totalAnimals > 0
+                    ? `${milkStats.minTotalKg.toFixed(1)} kg`
+                    : '—'}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* =================================================================
             BLOQUE COMPARTIDO DE CIERRE (TRATAMIENTOS + RECOMENDACIONES)
            ================================================================= */}
@@ -981,6 +1113,40 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
             </div>
           )}
 
+          {activeModule === 'leche' && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+              <span className="text-xs font-bold tracking-wide text-stone-700 uppercase">
+                Orden de la tabla consolidada en PDF
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMilkSortOrder('pass')}
+                  aria-pressed={milkSortOrder === 'pass'}
+                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    milkSortOrder === 'pass'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Orden de registro
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMilkSortOrder('total_desc')}
+                  aria-pressed={milkSortOrder === 'total_desc'}
+                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                    milkSortOrder === 'total_desc'
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  Mayor a menor producción total
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-display text-lg font-bold text-stone-900">
@@ -991,7 +1157,9 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   ? 'Página 1: Resumen ejecutivo y gráficas · Página 2+: Listados ascendentes, baja CC, tratamientos, recomendaciones y firma.'
                   : activeModule === 'inventario'
                     ? 'Incluye resumen por sexo y categoría etaria, listado detallado, tratamientos, recomendaciones, observaciones y firma.'
-                    : 'Incluye KPIs de peso, comparativa por sexo, rangos de peso, listado detallado, cierre veterinario y firma.'}
+                    : activeModule === 'leche'
+                      ? 'Incluye KPIs diarios, gráficas AM vs. PM y Top 5, tabla consolidada por animal, cierre veterinario y firma.'
+                      : 'Incluye KPIs de peso, comparativa por sexo, rangos de peso, listado detallado, cierre veterinario y firma.'}
               </p>
             </div>
 

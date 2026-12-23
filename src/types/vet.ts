@@ -16,7 +16,7 @@ export type TreatmentTargetGroup =
   | 'Hembras'
   | 'Machos';
 
-export type ActivityModule = 'palpacion' | 'inventario' | 'pesaje' | 'crias';
+export type ActivityModule = 'palpacion' | 'inventario' | 'pesaje' | 'leche' | 'crias';
 
 export interface SessionInfo {
   species: Species;
