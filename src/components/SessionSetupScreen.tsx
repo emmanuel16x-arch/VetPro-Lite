@@ -141,55 +141,57 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F6F7F4] text-[#111815]">
-      {/* Compact Top Bar */}
-      <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Encabezado unificado */}
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
             <img
               src="/logo-cropped.png"
               alt="Logo Dr. Emmanuel Rivera"
-              className="h-10 w-10 shrink-0 rounded-full object-cover"
+              className="h-9 w-9 shrink-0 rounded-full object-cover"
             />
-            <span className="font-display text-lg font-bold tracking-tight text-stone-900 whitespace-nowrap shrink-0">
+            <span className="font-display text-base font-bold tracking-tight text-stone-900 whitespace-nowrap shrink-0 sm:text-lg">
               VetPro Lite
             </span>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <PWAInstallButton />
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:py-10">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-          {/* Identidad fija del Médico Veterinario */}
-          <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 lg:col-span-5">
+      <main className="mx-auto max-w-5xl px-4 py-4 sm:px-6 sm:py-6 lg:py-8">
+        <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12 lg:items-start">
+          {/* Membrete del Médico Veterinario (protagonista arriba en móvil, izquierda en escritorio) */}
+          <section className="rounded-2xl border border-stone-200 border-t-4 border-t-[#146C43] bg-white p-5 shadow-xs sm:p-6 lg:col-span-5">
             <div className="flex items-center gap-4">
               <img
                 src="/logo-cropped.png"
                 alt="Emblema MV. Emmanuel Rivera"
-                className="h-16 w-16 shrink-0 rounded-full border border-stone-200 object-cover"
+                className="h-16 w-16 shrink-0 rounded-full border border-stone-200 object-cover ring-2 ring-[#146C43]/15 sm:h-20 sm:w-20"
               />
               <div className="min-w-0">
-                <h1 className="font-display text-xl font-bold tracking-tight text-stone-900">
+                <h1 className="font-display text-xl font-bold tracking-tight text-stone-900 sm:text-2xl">
                   {DOCTOR_INFO.fullName}
                 </h1>
-                <p className="text-sm font-semibold text-[#146C43]">
+                <p className="text-sm font-semibold text-[#146C43] sm:text-base">
                   {DOCTOR_INFO.title}
                 </p>
               </div>
             </div>
 
-            <div className="mt-4 space-y-1.5 border-t border-stone-100 pt-4 text-xs text-stone-600">
-              <p className="font-medium text-stone-800">{DOCTOR_INFO.credentials}</p>
-              <p>Tel / WhatsApp: {DOCTOR_INFO.phone}</p>
+            <div className="mt-4 space-y-1 border-t border-stone-100 pt-3.5 text-xs text-stone-600 sm:text-[13px]">
+              <p className="font-semibold text-stone-800">{DOCTOR_INFO.credentials}</p>
+              <p className="font-mono-tabular text-stone-700">
+                Tel / WhatsApp: {DOCTOR_INFO.phone}
+              </p>
             </div>
 
-            <div className="mt-5 rounded-xl bg-stone-50 p-3.5 text-xs leading-relaxed text-stone-600">
-              <div className="flex items-center gap-2 font-semibold text-stone-800">
-                <ShieldCheck className="h-4 w-4 text-[#146C43]" aria-hidden="true" />
-                <span>Operación 100% Offline en Manga</span>
+            <div className="mt-3.5 border-t border-stone-100 pt-3.5 text-xs leading-relaxed text-stone-600">
+              <div className="flex items-center gap-2 font-semibold text-stone-900">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-[#146C43]" aria-hidden="true" />
+                <span>Operación Offline en Manga</span>
               </div>
               <p className="mt-1">
                 Captura a una sola mano compatible con bastón RFID Bluetooth, guardado
@@ -201,7 +203,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
           {/* Formulario de Apertura de Jornada */}
           <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 lg:col-span-7">
             <div className="mb-5">
-              <h2 className="font-display text-2xl font-bold tracking-tight text-stone-900">
+              <h2 className="font-display text-xl font-bold tracking-tight text-stone-900 sm:text-2xl">
                 Apertura de Jornada
               </h2>
               <p className="mt-1 text-sm text-stone-600">
@@ -249,7 +251,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                         <button
                           type="button"
                           onClick={onRequestResetPalpation}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Reiniciar Palpación</span>
@@ -259,7 +261,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                         <button
                           type="button"
                           onClick={onRequestResetInventory}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Reiniciar Inventario</span>
@@ -269,7 +271,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                         <button
                           type="button"
                           onClick={onRequestResetWeight}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Reiniciar Pesaje</span>
@@ -279,7 +281,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                         <button
                           type="button"
                           onClick={onRequestResetMilk}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Reiniciar Leche</span>
@@ -289,7 +291,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                         <button
                           type="button"
                           onClick={onRequestResetCalf}
-                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 transition hover:bg-red-50 active:scale-[0.98]"
                         >
                           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Reiniciar Crías</span>
@@ -301,11 +303,11 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-              {/* 1. Especie (Selector táctil obligatorio) */}
+            <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+              {/* Especie (Selector táctil obligatorio) */}
               <div>
                 <span className="mb-2 block text-sm font-semibold text-stone-800">
-                  1. Especie a Evaluar <span className="text-red-600">*</span>
+                  Especie a Evaluar <span className="text-red-600">*</span>
                 </span>
                 <div className="grid grid-cols-2 gap-3">
                   <button
@@ -352,13 +354,13 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                 </div>
               </div>
 
-              {/* 2. Finca / Hato (obligatorio) */}
+              {/* Finca / Hato (obligatorio) */}
               <div>
                 <label
                   htmlFor="farm-name"
                   className="mb-1.5 block text-sm font-semibold text-stone-800"
                 >
-                  2. Finca / Hato <span className="text-red-600">*</span>
+                  Finca / Hato <span className="text-red-600">*</span>
                 </label>
                 <div className="relative">
                   <MapPin
@@ -389,14 +391,14 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                 )}
               </div>
 
-              {/* 3 & 4. Propietario / Lote */}
+              {/* Propietario / Lote */}
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <label
                     htmlFor="owner-name"
                     className="mb-1.5 block text-sm font-semibold text-stone-800"
                   >
-                    3. Propietario / Encargado
+                    Propietario / Encargado
                   </label>
                   <div className="relative">
                     <User
@@ -419,7 +421,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                     htmlFor="lot-name"
                     className="mb-1.5 block text-sm font-semibold text-stone-800"
                   >
-                    4. Lote / Potrero
+                    Lote / Potrero
                   </label>
                   <input
                     id="lot-name"
@@ -432,13 +434,13 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                 </div>
               </div>
 
-              {/* 5. Fecha (DD/MM/AAAA + botón de calendario) */}
+              {/* Fecha (DD/MM/AAAA + botón de calendario) */}
               <div>
                 <label
                   htmlFor="session-date"
                   className="mb-1.5 block text-sm font-semibold text-stone-800"
                 >
-                  5. Fecha de la Jornada (DD/MM/AAAA)
+                  Fecha de la Jornada (DD/MM/AAAA)
                 </label>
                 <div className="relative flex items-center">
                   <input
@@ -513,7 +515,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                 </div>
               )}
 
-              {/* 6. CTA Principal */}
+              {/* CTA Principal */}
               <button
                 type="submit"
                 className="flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-xl bg-[#146C43] px-6 py-3.5 text-base font-bold text-white shadow-sm transition hover:bg-[#115937] active:scale-[0.99]"
@@ -523,7 +525,7 @@ export const SessionSetupScreen: React.FC<SessionSetupScreenProps> = ({
                     ? 'Guardar y Recalcular Jornada'
                     : 'Iniciar Trabajo en Corral'}
                 </span>
-                <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                <ArrowRight className="h-5 w-5 shrink-0" aria-hidden="true" />
               </button>
             </form>
           </section>

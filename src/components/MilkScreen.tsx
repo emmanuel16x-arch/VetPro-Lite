@@ -354,9 +354,9 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F6F7F4] pb-12 text-[#111815]">
-      {/* Barra superior fija con Selector de Turno AM / PM */}
+      {/* Barra superior fija unificada */}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto max-w-6xl px-3 py-2 sm:px-6">
+        <div className="mx-auto max-w-6xl px-3 py-1.5 sm:px-6 sm:py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <button
@@ -366,7 +366,7 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                 title="Volver a Actividades"
                 className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-bold text-stone-800 hover:bg-stone-100 whitespace-nowrap shrink-0"
               >
-                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">Actividades</span>
               </button>
 
@@ -412,9 +412,9 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                 onClick={() => setResetModalOpen(true)}
                 aria-label="Reiniciar pesaje de leche"
                 title="Reiniciar pesaje de leche"
-                className="inline-flex min-h-[40px] items-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0"
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">Reiniciar</span>
               </button>
 
@@ -425,15 +425,15 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                 title="Finalizar Pesaje de Leche e Ir a Cierre"
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#146C43] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#115937] whitespace-nowrap shrink-0"
               >
-                <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Finalizar / Ir a Cierre →</span>
+                <FileCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Ir a Cierre →</span>
                 <span className="sm:hidden">Cierre →</span>
               </button>
             </div>
           </div>
 
           {/* Selector de Turno AM / PM + Resumen en Vivo Compacto */}
-          <div className="mt-2 flex flex-col gap-2 border-t border-stone-100 pt-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="mt-1.5 flex flex-col gap-1.5 border-t border-stone-100 pt-1.5 sm:flex-row sm:items-center sm:justify-between">
             <div
               role="group"
               aria-label="Selector de turno de ordeño"
@@ -443,13 +443,13 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                 type="button"
                 onClick={() => onChangeShift('AM')}
                 aria-pressed={activeShift === 'AM'}
-                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 px-4 py-1.5 text-xs font-extrabold transition active:scale-[0.98] sm:text-sm whitespace-nowrap ${
+                className={`inline-flex min-h-[40px] sm:min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 px-4 py-1 text-xs font-extrabold transition active:scale-[0.98] sm:text-sm whitespace-nowrap ${
                   activeShift === 'AM'
                     ? 'border-[#146C43] bg-[#146C43] text-white shadow-xs'
                     : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
                 }`}
               >
-                <Sun className="h-4 w-4" aria-hidden="true" />
+                <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>AM (Mañana)</span>
               </button>
 
@@ -457,64 +457,49 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                 type="button"
                 onClick={() => onChangeShift('PM')}
                 aria-pressed={activeShift === 'PM'}
-                className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 px-4 py-1.5 text-xs font-extrabold transition active:scale-[0.98] sm:text-sm whitespace-nowrap ${
+                className={`inline-flex min-h-[40px] sm:min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 px-4 py-1 text-xs font-extrabold transition active:scale-[0.98] sm:text-sm whitespace-nowrap ${
                   activeShift === 'PM'
                     ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
                     : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
                 }`}
               >
-                <Moon className="h-4 w-4" aria-hidden="true" />
+                <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>PM (Tarde)</span>
               </button>
             </div>
 
             <div className="font-mono-tabular flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-bold sm:justify-end">
               <span className="text-stone-900">
-                Turno {activeShift}: {currentShiftEntries.length} (
-                {currentShiftTotalKg.toFixed(1)} kg)
+                Turno {activeShift}: {currentShiftEntries.length} ({currentShiftTotalKg.toFixed(1)} kg)
               </span>
               <span className="text-[#146C43] sm:text-sm">
-                Total Día: {stats.totalMilkKg.toFixed(1)} kg ({stats.totalAnimals}{' '}
-                {stats.totalAnimals === 1 ? 'animal' : 'animales'})
+                Total Día: {stats.totalMilkKg.toFixed(1)} kg ({stats.totalAnimals})
               </span>
             </div>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-4 px-3 pt-3 sm:px-6 sm:pt-5">
+      <main className="mx-auto max-w-6xl space-y-4 px-3 pt-2.5 sm:px-6 sm:pt-5">
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:items-start">
           {/* PANEL DE CAPTURA EN SALA DE ORDEÑO */}
           <section
             key={flashKey}
             aria-label="Panel de captura de pesaje de leche"
-            className={`rounded-2xl border border-stone-200 bg-white p-3.5 shadow-xs sm:p-5 lg:col-span-7 ${
+            className={`rounded-2xl border border-stone-200 bg-white p-3 shadow-xs sm:p-5 lg:col-span-7 ${
               flashKey > 0 ? 'animate-save-flash' : ''
             }`}
           >
-            {/* Indicador claro de Turno Activo */}
-            <div
-              className={`mb-3.5 flex items-center justify-between rounded-xl border px-3 py-2 text-xs font-bold ${
-                effectiveShift === 'AM'
-                  ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
-                  : 'border-stone-300 bg-stone-100 text-stone-900'
-              }`}
-            >
-              <span className="flex items-center gap-1.5">
-                {effectiveShift === 'AM' ? (
-                  <Sun className="h-4 w-4 text-[#146C43]" aria-hidden="true" />
-                ) : (
-                  <Moon className="h-4 w-4 text-stone-800" aria-hidden="true" />
-                )}
-                <span>
-                  {editingEntry
-                    ? `Editando registro (${editingEntry.shift})`
-                    : `Turno activo: ${
-                        activeShift === 'AM' ? 'AM (Mañana)' : 'PM (Tarde)'
-                      }`}
+            {editingEntry && (
+              <div className="mb-2.5 flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">
+                <span className="flex items-center gap-1.5">
+                  {editingEntry.shift === 'AM' ? (
+                    <Sun className="h-4 w-4 text-[#146C43]" aria-hidden="true" />
+                  ) : (
+                    <Moon className="h-4 w-4 text-stone-800" aria-hidden="true" />
+                  )}
+                  <span>Editando registro ({editingEntry.shift})</span>
                 </span>
-              </span>
-              {editingEntry ? (
                 <button
                   type="button"
                   onClick={handleCancelEdit}
@@ -522,12 +507,8 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                 >
                   Cancelar
                 </button>
-              ) : (
-                <span className="font-mono-tabular text-[11px] font-semibold opacity-80">
-                  AM+PM vinculados: {stats.animalsWithBothShifts}
-                </span>
-              )}
-            </div>
+              </div>
+            )}
 
             {/* 1. IDENTIFICACIÓN */}
             <div className="space-y-2">
@@ -650,10 +631,10 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
               )}
             </div>
 
-            {/* 2. PESO DE LECHE (KG) + OBSERVACIÓN COLAPSABLE + GUARDAR */}
+            {/* 2. PESO DE LECHE (KG) + GUARDAR + OBSERVACIÓN COLAPSABLE DEBAJO */}
             <form
               onSubmit={handleSaveSubmit}
-              className="mt-3.5 space-y-3 border-t border-stone-100 pt-3"
+              className="mt-2.5 space-y-2.5 border-t border-stone-100 pt-2.5 sm:mt-3.5 sm:space-y-3 sm:pt-3"
               noValidate
             >
               <div>
@@ -682,7 +663,7 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                       if (validationMessage) setValidationMessage('');
                     }}
                     placeholder="Ej. 8.5"
-                    className="font-mono-tabular min-h-[60px] w-full rounded-xl border-2 border-stone-300 bg-white py-2.5 pr-14 pl-11 text-2xl font-extrabold text-stone-950 placeholder:text-stone-400 focus:border-[#146C43] focus:outline-none focus:ring-2 focus:ring-emerald-100"
+                    className="font-mono-tabular min-h-[56px] sm:min-h-[60px] w-full rounded-xl border-2 border-stone-300 bg-white py-2 pr-14 pl-11 text-2xl font-extrabold text-stone-950 placeholder:text-stone-400 focus:border-[#146C43] focus:outline-none focus:ring-2 focus:ring-emerald-100"
                   />
                   <span className="font-mono-tabular pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 text-base font-bold text-stone-500">
                     kg
@@ -690,7 +671,23 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                 </div>
               </div>
 
-              {/* Observación opcional colapsable / discreta */}
+              <button
+                type="submit"
+                className={`flex min-h-[50px] sm:min-h-[52px] w-full items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition active:scale-[0.99] ${
+                  isReadyToSave
+                    ? 'bg-[#146C43] text-white hover:bg-[#115937]'
+                    : 'bg-stone-900 text-white hover:bg-stone-800'
+                }`}
+              >
+                <Check className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span>
+                  {editingEntry
+                    ? 'Actualizar Pesaje'
+                    : `Guardar Pesaje (${effectiveShift})`}
+                </span>
+              </button>
+
+              {/* Observación opcional colapsable debajo del botón principal */}
               <div>
                 <button
                   type="button"
@@ -699,7 +696,7 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                     window.setTimeout(() => notesInputRef.current?.focus(), 40);
                   }}
                   aria-expanded={notesExpanded}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-stone-600 hover:text-stone-900"
+                  className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-stone-600 hover:text-stone-900"
                 >
                   {notesExpanded ? (
                     <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -722,22 +719,6 @@ export const MilkScreen: React.FC<MilkScreenProps> = ({
                   />
                 )}
               </div>
-
-              <button
-                type="submit"
-                className={`flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl px-4 text-base font-bold transition active:scale-[0.99] ${
-                  isReadyToSave
-                    ? 'bg-[#146C43] text-white hover:bg-[#115937]'
-                    : 'bg-stone-900 text-white hover:bg-stone-800'
-                }`}
-              >
-                <Check className="h-5 w-5" aria-hidden="true" />
-                <span>
-                  {editingEntry
-                    ? 'Actualizar Pesaje'
-                    : `Guardar Pesaje (${effectiveShift})`}
-                </span>
-              </button>
             </form>
 
             {validationMessage && (

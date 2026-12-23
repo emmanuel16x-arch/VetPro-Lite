@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Scale,
   Share2,
-  Sparkles,
   Syringe,
   Trash2,
 } from 'lucide-react';
@@ -429,6 +428,17 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
             ? 'Volver a Crías'
             : 'Volver al Corral';
 
+  const mobileModuleTitle =
+    activeModule === 'inventario'
+      ? 'Inventario'
+      : activeModule === 'pesaje'
+        ? 'Pesaje'
+        : activeModule === 'leche'
+          ? 'Leche'
+          : activeModule === 'crias'
+            ? 'Crías'
+            : 'Palpación';
+
   const moduleTitle =
     activeModule === 'inventario'
       ? 'Inventario'
@@ -455,19 +465,21 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
     <div className="min-h-screen bg-[#F6F7F4] pb-16 text-[#111815]">
       {/* Sticky Top Header */}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2.5 px-4 py-2 sm:px-6 sm:py-2.5">
           <button
             type="button"
             onClick={onBackToCorral}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-800 hover:bg-stone-100 whitespace-nowrap shrink-0"
+            className="inline-flex min-h-[42px] sm:min-h-[44px] items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-sm font-semibold text-stone-800 hover:bg-stone-100 whitespace-nowrap shrink-0"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>{backLabel}</span>
+            <ArrowLeft className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="sm:hidden">Volver</span>
+            <span className="hidden sm:inline">{backLabel}</span>
           </button>
 
           <div className="min-w-0 text-right">
-            <h1 className="font-display truncate text-base font-bold text-stone-900">
-              Cierre y Reporte PDF · {moduleTitle}
+            <h1 className="font-display truncate text-sm font-bold text-stone-900 sm:text-base">
+              <span className="sm:hidden">Cierre PDF · {mobileModuleTitle}</span>
+              <span className="hidden sm:inline">Cierre y Reporte PDF · {moduleTitle}</span>
             </h1>
             <p className="truncate text-xs text-stone-500">
               {session.farmName} · {session.species === 'bufalino' ? 'Bufalino' : 'Bovino'}
@@ -476,7 +488,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-6 px-4 py-5 sm:px-6">
+      <main className="mx-auto max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-5">
         {/* =================================================================
             RESUMEN ESPECÍFICO DEL MÓDULO
            ================================================================= */}
@@ -493,12 +505,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                     {session.lotName ? ` · ${session.lotName}` : ''}
                   </p>
                 </div>
-                <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
-                  <span className="text-stone-900">Total: {palpationStats.total}</span>
-                  <span className="text-[#146C43]">
+                <div className="font-mono-tabular flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-bold">
+                  <span className="whitespace-nowrap text-stone-900">Total: {palpationStats.total}</span>
+                  <span className="whitespace-nowrap text-[#146C43]">
                     Preñadas: {palpationStats.pregnantCount}
                   </span>
-                  <span className="text-[#C2410C]">
+                  <span className="whitespace-nowrap text-[#C2410C]">
                     Vacías: {palpationStats.emptyCount}
                   </span>
                 </div>
@@ -657,12 +669,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
-                <span className="text-stone-900">Total: {inventoryStats.total}</span>
-                <span className="text-[#146C43]">
+              <div className="font-mono-tabular flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-bold">
+                <span className="whitespace-nowrap text-stone-900">Total: {inventoryStats.total}</span>
+                <span className="whitespace-nowrap text-[#146C43]">
                   Hembras: {inventoryStats.femaleCount} ({inventoryStats.femalePct.toFixed(1)}%)
                 </span>
-                <span className="text-slate-800">
+                <span className="whitespace-nowrap text-slate-800">
                   Machos: {inventoryStats.maleCount} ({inventoryStats.malePct.toFixed(1)}%)
                 </span>
               </div>
@@ -736,11 +748,11 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
-                <span className="text-stone-900">
+              <div className="font-mono-tabular flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-bold">
+                <span className="whitespace-nowrap text-stone-900">
                   Cabezas: {weightStats.totalCabezas}
                 </span>
-                <span className="text-[#146C43]">
+                <span className="whitespace-nowrap text-[#146C43]">
                   Prom: {weightStats.pesoPromedioKg.toFixed(1)} kg
                 </span>
               </div>
@@ -855,12 +867,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
-                <span className="text-stone-900">
+              <div className="font-mono-tabular flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-bold">
+                <span className="whitespace-nowrap text-stone-900">
                   {session.species === 'bufalino' ? 'Búfalas' : 'Vacas'}:{' '}
                   {milkStats.totalAnimals}
                 </span>
-                <span className="text-[#146C43]">
+                <span className="whitespace-nowrap text-[#146C43]">
                   Total Día: {milkStats.totalMilkKg.toFixed(1)} kg
                 </span>
               </div>
@@ -941,12 +953,12 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   </p>
                 </div>
               </div>
-              <div className="font-mono-tabular flex items-center gap-4 text-sm font-bold">
-                <span className="text-stone-900">Pares: {calfStats.totalPairs}</span>
-                <span className="text-[#146C43]">
+              <div className="font-mono-tabular flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-bold">
+                <span className="whitespace-nowrap text-stone-900">Pares: {calfStats.totalPairs}</span>
+                <span className="whitespace-nowrap text-[#146C43]">
                   {calfFemalePlural}: {calfStats.femaleCount} ({calfStats.femalePercent.toFixed(1)}%)
                 </span>
-                <span className="text-slate-800">
+                <span className="whitespace-nowrap text-slate-800">
                   {calfMalePlural}: {calfStats.maleCount} ({calfStats.malePercent.toFixed(1)}%)
                 </span>
               </div>
@@ -1178,8 +1190,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
 
             {/* Sugerencias rápidas opcionales */}
             <div className="mt-4">
-              <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-stone-600">
-                <Sparkles className="h-3.5 w-3.5 text-amber-600" aria-hidden="true" />
+              <p className="mb-2 text-xs font-semibold text-stone-600">
                 Sugerencias rápidas (1 toque):
               </p>
               <div className="flex flex-col gap-2">
@@ -1323,7 +1334,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           )}
 
           {activeModule === 'leche' && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+            <div className="mb-4 flex flex-col gap-2.5 border-b border-stone-100 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <span className="text-xs font-bold tracking-wide text-stone-700 uppercase">
                 Orden de la tabla consolidada en PDF
               </span>
@@ -1332,7 +1343,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   type="button"
                   onClick={() => setMilkSortOrder('pass')}
                   aria-pressed={milkSortOrder === 'pass'}
-                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
                     milkSortOrder === 'pass'
                       ? 'border-stone-900 bg-stone-900 text-white'
                       : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
@@ -1344,7 +1355,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
                   type="button"
                   onClick={() => setMilkSortOrder('total_desc')}
                   aria-pressed={milkSortOrder === 'total_desc'}
-                  className={`min-h-[40px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`min-h-[42px] rounded-xl border px-3.5 py-1.5 text-xs font-bold transition ${
                     milkSortOrder === 'total_desc'
                       ? 'border-stone-900 bg-stone-900 text-white'
                       : 'border-stone-300 bg-white text-stone-700 hover:bg-stone-50'
@@ -1405,7 +1416,7 @@ export const ClosureReportScreen: React.FC<ClosureReportScreenProps> = ({
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-display text-lg font-bold text-stone-900">
-                Informe Final · {moduleTitle} (Offline)
+                Informe Final · {moduleTitle}
               </h2>
               <p className="mt-0.5 text-xs text-stone-600">
                 {activeModule === 'palpacion'

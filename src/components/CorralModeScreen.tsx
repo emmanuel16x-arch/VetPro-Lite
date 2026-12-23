@@ -407,9 +407,9 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
 
   return (
     <div className="min-h-screen bg-[#F6F7F4] pb-10 text-[#111815]">
-      {/* Header Fijo Superior (Compacto: <=12% alto móvil) */}
+      {/* Header Fijo Unificado */}
       <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto max-w-6xl px-3 py-2 sm:px-6">
+        <div className="mx-auto max-w-6xl px-3 py-1.5 sm:px-6 sm:py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               {onOpenActivitySelector && (
@@ -418,9 +418,9 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
                   onClick={onOpenActivitySelector}
                   aria-label="Volver a Actividades"
                   title="Volver a Actividades"
-                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-lg border border-stone-300 bg-white px-2 py-1 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 whitespace-nowrap"
+                  className="inline-flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border border-stone-200 bg-stone-50 px-2.5 py-1.5 text-xs font-bold text-stone-800 transition hover:bg-stone-100 whitespace-nowrap"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span className="hidden sm:inline">Actividades</span>
                 </button>
               )}
@@ -428,18 +428,22 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
               <button
                 type="button"
                 onClick={onEditSessionSetup}
-                className="min-w-0 text-left hover:opacity-80"
+                className="min-w-0 truncate text-left hover:opacity-80"
                 title="Editar datos de jornada"
               >
-                <div className="flex items-center gap-1.5">
-                  <span className="font-display truncate text-sm font-bold text-stone-900 sm:text-base">
-                    {session.farmName}
+                <span className="font-display text-sm font-bold text-stone-900 sm:text-base">
+                  {session.farmName}
+                </span>
+                {session.lotName && (
+                  <span className="hidden text-xs font-medium text-stone-500 sm:inline">
+                    {' '}
+                    · {session.lotName}
                   </span>
-                  <span className="text-xs font-semibold text-stone-400">·</span>
-                  <span className="text-xs font-semibold text-[#146C43] whitespace-nowrap">
-                    {session.species === 'bufalino' ? 'Bufalino' : 'Bovino'}
-                  </span>
-                </div>
+                )}
+                <span className="text-xs font-semibold text-[#146C43]">
+                  {' '}
+                  · Palpación ({session.species === 'bufalino' ? 'Bufalino' : 'Bovino'})
+                </span>
               </button>
             </div>
 
@@ -450,18 +454,17 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
                 aria-pressed={soundEnabled}
                 aria-label="Sonido RFID"
                 title="Sonido RFID"
-                className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${
+                className={`inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl border px-2 py-1 text-xs font-semibold transition ${
                   soundEnabled
                     ? 'border-stone-800 bg-stone-900 text-white'
                     : 'border-stone-300 bg-white text-stone-600'
                 }`}
               >
                 {soundEnabled ? (
-                  <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Volume2 className="h-4 w-4" aria-hidden="true" />
                 ) : (
-                  <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+                  <VolumeX className="h-4 w-4" aria-hidden="true" />
                 )}
-                <span className="hidden sm:inline">Sonido RFID</span>
               </button>
 
               <button
@@ -470,31 +473,44 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
                 aria-pressed={autoAdvance}
                 aria-label="Avance Automático"
                 title="Avance Automático"
-                className={`inline-flex min-h-[38px] items-center gap-1 rounded-lg border px-2 py-1 text-xs font-semibold transition ${
+                className={`inline-flex min-h-[40px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold transition whitespace-nowrap shrink-0 ${
                   autoAdvance
                     ? 'border-[#146C43] bg-[#146C43] text-white'
-                    : 'border-stone-300 bg-white text-stone-600'
+                    : 'border-stone-300 bg-white text-stone-700'
                 }`}
               >
-                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Auto</span>
               </button>
 
               <button
                 type="button"
-                onClick={onGoToReport}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-stone-900 px-2.5 py-1 text-xs font-bold text-white transition hover:bg-stone-800 whitespace-nowrap"
+                onClick={onRequestResetSession}
+                aria-label="Reiniciar palpación"
+                title="Reiniciar palpación"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 whitespace-nowrap shrink-0"
               >
-                <FileCheck2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden md:inline">Finalizar y Generar Reporte</span>
-                <span className="md:hidden">Finalizar</span>
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Reiniciar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onGoToReport}
+                aria-label="Finalizar Palpación e Ir a Cierre"
+                title="Finalizar Palpación e Ir a Cierre"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#146C43] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#115937] whitespace-nowrap shrink-0"
+              >
+                <FileCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="hidden sm:inline">Ir a Cierre →</span>
+                <span className="sm:hidden">Cierre →</span>
               </button>
             </div>
           </div>
 
           {/* Contadores en tiempo real */}
-          <div className="font-mono-tabular mt-1.5 flex items-center justify-between border-t border-stone-100 pt-1 text-xs font-bold sm:justify-start sm:gap-6">
-            <span className="text-stone-800">Total: {animals.length}</span>
+          <div className="font-mono-tabular mt-1 flex items-center justify-between border-t border-stone-100 pt-1 text-xs font-bold sm:justify-start sm:gap-6">
+            <span className="text-stone-900">Total: {animals.length}</span>
             <span className="text-[#146C43]">Preñadas: {pregnantCount}</span>
             <span className="text-[#C2410C]">Vacías: {emptyCount}</span>
             {lastSavedLabel && (
@@ -753,7 +769,7 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
             </div>
 
             {/* PILAR 2: DIAGNÓSTICO REPRODUCTIVO */}
-            <div className="mt-3 space-y-2 border-t border-stone-100 pt-2.5">
+            <div className="mt-2 space-y-1.5 border-t border-stone-100 pt-2 sm:mt-3 sm:space-y-2 sm:pt-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold tracking-wide text-stone-600 uppercase">
                   2. Diagnóstico Reproductivo
@@ -765,12 +781,12 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => handleSelectStatus('prenada')}
                   aria-pressed={draft.status === 'prenada'}
-                  className={`flex min-h-[50px] items-center justify-center gap-2 rounded-xl border-2 text-base font-extrabold tracking-wide transition active:scale-[0.98] ${
+                  className={`flex min-h-[46px] sm:min-h-[50px] items-center justify-center gap-2 rounded-xl border-2 text-base font-extrabold tracking-wide transition active:scale-[0.98] ${
                     draft.status === 'prenada'
                       ? 'border-[#146C43] bg-[#146C43] text-white shadow-xs'
                       : 'border-emerald-700/30 bg-emerald-50/60 text-emerald-950 hover:bg-emerald-100/70'
@@ -888,7 +904,7 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
             </div>
 
             {/* PILAR 3: CONDICIÓN CORPORAL OBLIGATORIA */}
-            <div className="mt-3 space-y-1.5 border-t border-stone-100 pt-2.5">
+            <div className="mt-2 space-y-1.5 border-t border-stone-100 pt-2 sm:mt-3 sm:pt-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold tracking-wide text-stone-600 uppercase">
                   3. Condición Corporal
@@ -956,21 +972,12 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
               </div>
             </div>
 
-            {/* Nota rápida y Guardar Manual */}
-            <div className="mt-3 flex gap-2 border-t border-stone-100 pt-2.5">
-              <input
-                ref={noteInputRef}
-                type="text"
-                aria-label="Nota rápida"
-                value={draft.note}
-                onChange={(e) => setDraft((prev) => ({ ...prev, note: e.target.value }))}
-                placeholder="Nota rápida..."
-                className="min-h-[46px] min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#146C43] focus:outline-none"
-              />
+            {/* Guardar principal arriba de nota opcional en móvil para operar sin scroll */}
+            <div className="mt-2.5 flex flex-col gap-2 border-t border-stone-100 pt-2.5 sm:mt-3 sm:flex-row-reverse">
               <button
                 type="button"
                 onClick={() => commitSave(draft)}
-                className={`min-h-[46px] rounded-xl px-4 text-sm font-bold transition active:scale-[0.98] whitespace-nowrap shrink-0 ${
+                className={`min-h-[48px] w-full rounded-xl px-4 text-sm font-bold transition active:scale-[0.98] whitespace-nowrap sm:w-auto sm:shrink-0 ${
                   isCaptureComplete(draft)
                     ? 'bg-[#146C43] text-white hover:bg-[#115937]'
                     : 'bg-stone-800 text-white hover:bg-stone-700'
@@ -978,6 +985,15 @@ export const CorralModeScreen: React.FC<CorralModeScreenProps> = ({
               >
                 {editingId ? 'Actualizar' : 'Guardar y Siguiente'}
               </button>
+              <input
+                ref={noteInputRef}
+                type="text"
+                aria-label="Nota rápida"
+                value={draft.note}
+                onChange={(e) => setDraft((prev) => ({ ...prev, note: e.target.value }))}
+                placeholder="Nota rápida (opcional)..."
+                className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-stone-300 bg-white px-3 text-sm text-stone-900 placeholder:text-stone-400 focus:border-[#146C43] focus:outline-none"
+              />
             </div>
 
             {validationMessage && (
